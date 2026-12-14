@@ -8,6 +8,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 from PIL import Image, ImageOps
+from . import nib
 
 ROOT = Path(__file__).resolve().parents[1]
 MODEL = ROOT / ".runtime/scrawler"
@@ -60,7 +61,9 @@ def scan(data):
         if len(cols) < w * 0.09 or b - a < 6 or cols[-1] - cols[0] < (b - a) * 3:
             continue
         rows.append((int(a), int(b), int(cols[0]), int(cols[-1])))
-    if w >= h * 4 and w <= h * 65:
+    # Wide photographs may still contain several separate lines.
+    full_rows = [r for r in rows if r[3] - r[2] > 0.26 * w and r[1] - r[0] >= 0.12 * h]
+    if 4 * h <= w <= 65 * h and len(full_rows) < 2:
         return [gray], {"rows": 1}
     if not rows:
         raise ValueError(
@@ -182,7 +185,11 @@ def trace_page(data, limit=4):
     if not samples:
         raise ValueError("Слишком мало штрихов. Нужна читаемая строка.")
     samples.sort(key=lambda t: -t[0])
-    layout.update(traces=len(samples), readings=[s[2] for s in samples])
+    layout.update(
+        traces=len(samples),
+        readings=[s[2] for s in samples],
+        nib=[nib.measure(s[3]) for s in samples],
+    )
     return (
         [s[1] for s in samples],
         layout,

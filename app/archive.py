@@ -10,7 +10,7 @@ import numpy as np
 from PIL import Image
 from pydantic import BaseModel, ConfigDict, Field
 from typing import Literal
-from . import ink
+from . import ink, nib
 
 
 class Problem(BaseModel):
@@ -189,7 +189,7 @@ def references(c, pages, ranked):
             continue
         values = np.load(io.BytesIO(raw[0]), allow_pickle=False)
         if isinstance(values, np.ndarray):
-            candidates.append((0, 0, values, ""))
+            candidates.append((0, 0, values, "", key, None))
             continue
         with values:
             for j, text in enumerate(page["metrics"]["readings"]):
@@ -201,11 +201,26 @@ def references(c, pages, ranked):
                     - abs(len(ref) - 850) / 160
                 )
                 score += max(0, 7 - priority.get(key, 10))
-                candidates.append((j, score, ref, text))
+                ratios = page["metrics"].get("nib", [])
+                candidates.append(
+                    (j, score, ref, text, key, ratios[j] if j < len(ratios) else None)
+                )
     if not candidates:
         raise ValueError(
             "Не нашлось читаемых штрихов. Добавьте фото одной обычной рукописной строки."
         )
     best = sorted(candidates, key=lambda x: (x[0], -x[1]))
     usable = [t for t in best if t[1] >= 11] or best
-    return [(t[2], t[3]) for t in usable[: max(12, len(pages))]]
+    # Legacy profiles retain a crop of the first line. Read at most five of them.
+    widths = []
+    for j, _, _, _, key, ratio in usable[:5]:
+        if ratio is None and j == 0:
+            crop = c.execute("SELECT crop FROM samples WHERE id=?", (key,)).fetchone()
+            if crop and crop[0]:
+                import cv2
+
+                ratio = nib.measure(cv2.imdecode(np.frombuffer(crop[0], np.uint8), 0))
+        widths.append(ratio)
+    return nib.References(
+        [(t[2], t[3]) for t in usable[: max(12, len(pages))]], nib.weight(widths)
+    )

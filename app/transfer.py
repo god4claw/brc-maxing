@@ -55,6 +55,24 @@ def pairs(text):
     return set(zip(text, text[1:]))
 
 
+def directions(q):
+    """Circular histogram of ink directions. A pen lift contributes no mass."""
+    d = q[1:, :2][q[:-1, 2] < 0.5].astype(float)
+    if len(d) < 48:
+        return None
+    step = np.linalg.norm(d, axis=1)
+    weights = np.minimum(step, np.median(step) * 2.5)
+    if weights.sum() < 1e-6:
+        return None
+    bins = 16
+    angle = np.arctan2(d[:, 1], d[:, 0]) * (bins / (2 * np.pi))
+    left = np.floor(angle).astype(int)
+    fract = angle - left
+    counts = np.bincount(left % bins, weights * (1 - fract), minlength=bins)
+    counts += np.bincount((left + 1) % bins, weights * fract, minlength=bins)
+    return counts / counts.sum()
+
+
 class Profile:
     """Small request-local style summary, also usable on CPU-only installations."""
 
@@ -71,6 +89,22 @@ class Profile:
             ]
         )
         self.weights /= self.weights.sum()
+        hist = [
+            (h, w)
+            for (q, _), w in zip(refs, self.weights)
+            if (h := directions(q)) is not None
+        ]
+        self.orientation = (
+            np.average([h for h, _ in hist], axis=0, weights=[w for _, w in hist])
+            if hist
+            else None
+        )
+
+    def direction_distance(self, q):
+        h = directions(q)
+        if self.orientation is None or h is None:
+            return 0.0
+        return float(np.linalg.norm(np.sqrt(self.orientation) - np.sqrt(h)))
 
     def distance(self, f):
         if self.target is None or f is None:
@@ -130,11 +164,13 @@ class Profile:
         out[1:, :2] = np.diff(xy, axis=0)
         return out
 
-    def choose(self, model, ref, out, text, rule="motion"):
+    def choose(self, model, ref, out, text, rule="auto"):
         """Keep all raw candidates. Compare corrected variants after OCR and re-embedding."""
         from scrawler.site_model import _edit_rate
 
-        motion = rule == "motion"
+        if rule == "auto":
+            rule = "directions" if self.n >= 2 else "motion"
+        motion = rule != "base"
         candidates = out["lines"]
         fs = [features(q) for q in candidates]
         adjusted = [self.transfer(q, f, motion) for q, f in zip(candidates, fs)]
@@ -159,7 +195,10 @@ class Profile:
                 if i < n
                 else float(model._embed(q) @ ref["embedding"])
             )
-            return cos - (0.19 if motion else 0.055) * self.distance(f)
+            fit = cos - (0.19 if motion else 0.055) * self.distance(f)
+            if rule == "directions":
+                fit -= 0.48 * self.direction_distance(q)
+            return fit
 
         k = max(
             (i for i, err in enumerate(errors) if err <= best_error + 0.0001), key=score

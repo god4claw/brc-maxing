@@ -1,0 +1,94 @@
+{
+  "1": {
+    "writers": 27,
+    "phrases": 54,
+    "rank": {
+      "motion": 7.09259,
+      "directions": 7.07407,
+      "delta": -0.01852,
+      "low95": -0.24074,
+      "high95": 0.2037
+    },
+    "geometry": {
+      "motion": 0.588,
+      "directions": 0.58963,
+      "delta": 0.00163,
+      "low95": -0.00224,
+      "high95": 0.00603
+    },
+    "direction": {
+      "motion": 0.1769,
+      "directions": 0.17611,
+      "delta": -0.00079,
+      "low95": -0.00177,
+      "high95": -0.00011
+    },
+    "cos": {
+      "motion": 0.65282,
+      "directions": 0.65004,
+      "delta": -0.00278,
+      "low95": -0.00918,
+      "high95": 0.00064
+    },
+    "cer": {
+      "motion": 0.00877,
+      "directions": 0.00877,
+      "delta": -0.0,
+      "low95": -0.0,
+      "high95": 0.0
+    },
+    "top1": {
+      "motion": 0.24074,
+      "directions": 0.24074,
+      "delta": 0.0,
+      "low95": -0.05556,
+      "high95": 0.05556
+    }
+  },
+  "3": {
+    "writers": 27,
+    "phrases": 54,
+    "rank": {
+      "motion": 6.72222,
+      "directions": 6.7037,
+      "delta": -0.01852,
+      "low95": -0.11111,
+      "high95": 0.05556
+    },
+    "geometry": {
+      "motion": 0.53717,
+      "directions": 0.53296,
+      "delta": -0.00422,
+      "low95": -0.01134,
+      "high95": 0.00066
+    },
+    "direction": {
+      "motion": 0.16025,
+      "directions": 0.15867,
+      "delta": -0.00158,
+      "low95": -0.00366,
+      "high95": -8e-05
+    },
+    "cos": {
+      "motion": 0.65251,
+      "directions": 0.65087,
+      "delta": -0.00163,
+      "low95": -0.00375,
+      "high95": 2e-05
+    },
+    "cer": {
+      "motion": 0.00585,
+      "directions": 0.00585,
+      "delta": 0.0,
+      "low95": 0.0,
+      "high95": 0.0
+    },
+    "top1": {
+      "motion": 0.14815,
+      "directions": 0.14815,
+      "delta": 0.0,
+      "low95": 0.0,
+      "high95": 0.0
+    }
+  }
+}

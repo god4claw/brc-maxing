@@ -8,7 +8,7 @@ import torch
 from app import ink, pen, transfer
 
 
-def summary(rows):
+def summary(rows, rules=("base", "motion")):
     """Bootstrap paired differences by author, keeping both prompts together."""
     rng = np.random.default_rng(42)
     out = {}
@@ -17,7 +17,10 @@ def summary(rows):
         names = sorted({x["author"] for x in r})
         ids = rng.integers(len(names), size=(10000, len(names)))
         stats = {"writers": len(names), "phrases": len(r)}
-        for m in ["rank", "geometry", "cos", "cer", "top1"]:
+        metrics = ["rank", "geometry", "cos", "cer", "top1"]
+        if "direction" in r[0][rules[0]]:
+            metrics.append("direction")
+        for m in metrics:
 
             def data(k):
                 return np.array(
@@ -33,10 +36,10 @@ def summary(rows):
                     ]
                 )
 
-            a, b = data("base"), data("motion")
+            a, b = map(data, rules)
             stats[m] = dict(
                 zip(
-                    ["base", "motion", "delta", "low95", "high95"],
+                    [*rules, "delta", "low95", "high95"],
                     np.round(
                         [
                             a.mean(),
@@ -89,6 +92,7 @@ def compare(folders, output, choices):
                         rank=int((sims > sims[i]).sum()) + 1,
                         cos=float(sims[i]),
                         cer=err,
+                        direction=held.direction_distance(q),
                         geometry=held.distance(transfer.features(q)),
                     )
                     if j == 0:
@@ -97,7 +101,7 @@ def compare(folders, output, choices):
         print(name, flush=True)
         output.with_suffix(".json").write_text(json.dumps(results, indent=2))
     output.with_suffix(".summary.json").write_text(
-        json.dumps(summary(results), indent=2) + "\n"
+        json.dumps(summary(results, choices), indent=2) + "\n"
     )
     np.savez_compressed(output.with_suffix(".npz"), **samples)
 
@@ -106,5 +110,10 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("folders", type=Path, nargs="+")
     p.add_argument("--output", type=Path, required=True)
+    p.add_argument("--directions", action="store_true")
     args = p.parse_args()
-    compare(args.folders, args.output, ["base", "motion"])
+    compare(
+        args.folders,
+        args.output,
+        ["motion", "directions"] if args.directions else ["base", "motion"],
+    )

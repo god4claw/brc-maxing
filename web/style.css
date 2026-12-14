@@ -164,10 +164,10 @@ h3 {
   font-size: 20px;
   margin-bottom: 20px;
 }
-aside > .row button {
+.settings-scroll > .row button {
   color: #959aaa;
 }
-aside > .row button svg {
+.settings-scroll > .row button svg {
   width: 20px;
   height: 20px;
 }
@@ -349,31 +349,113 @@ label {
   border-color: var(--accent);
 }
 .palette {
-  min-height: 34px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 17px;
 }
-.palette .flex {
-  gap: 15px;
-  padding-right: 4px;
+.palette strong {
+  font-weight: 660;
+  margin-right: auto;
 }
 .palette button {
-  height: 25px;
-  width: 25px;
-  color: white !important;
-  border-radius: 50%;
-  outline-offset: 3px;
+  height: 40px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  font-size: 13px;
+  font-weight: 650;
+  gap: 7px;
 }
-.palette button[aria-pressed="true"] {
-  outline: 1.7px solid;
+.palette .pen-choice {
+  padding: 0 10px;
+}
+.palette .extra-ink {
+  width: 32px;
+  border-color: transparent;
 }
 .palette button:hover {
-  box-shadow: 0 0 0 4px #eff0f5;
+  border-color: #9cace7;
+}
+.palette button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--tint);
+}
+.palette span {
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: white;
 }
 .palette svg.lucide {
-  width: 15px;
-  stroke-width: 2.5;
+  width: 13px;
+  height: 13px;
+  stroke-width: 3;
 }
-aside > .primary {
+.generate-actions {
   margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+}
+@media (min-width: 861px) {
+  .generate-actions {
+    padding-top: 12px;
+  }
+  .settings-scroll {
+    min-height: 0;
+    overflow: auto;
+    margin: 0 -6px;
+    padding: 0 6px;
+    scroll-padding: 12px;
+  }
+  .settings-scroll fieldset {
+    padding-bottom: 0;
+  }
+  .settings-scroll .papers {
+    margin-bottom: 4px;
+  }
+  .settings-scroll .palette {
+    margin-bottom: 12px;
+  }
+}
+@media (min-width: 861px) and (max-height: 900px) {
+  .settings-scroll .input textarea {
+    height: 64px;
+  }
+  .settings-scroll hr {
+    margin: 14px 0;
+  }
+  .settings-scroll .papers button {
+    height: 51px;
+    flex-direction: row;
+    gap: 6px;
+  }
+  .settings-scroll .papers i {
+    width: 24px;
+    height: 24px;
+  }
+  .settings-scroll .pen-sample {
+    margin-bottom: 10px;
+  }
+  .settings-scroll .size-row {
+    margin-bottom: 10px;
+  }
+}
+@media (max-width: 380px) {
+  .palette {
+    gap: 3px;
+  }
+  .palette .pen-choice {
+    padding: 0 6px;
+  }
+  .palette strong {
+    font-size: 12px;
+  }
+  .palette .extra-ink {
+    width: 27px;
+  }
 }
 .engine {
   font-size: 12px;

@@ -121,8 +121,8 @@ const papers = [
   ["plain", "Чистая"],
 ];
 const colors: Record<string, string> = {
-  blue: "Синие",
-  black: "Чёрные",
+  blue: "Синяя ручка",
+  black: "Чёрная ручка",
   purple: "Фиолетовые",
   green: "Зелёные",
 };
@@ -164,7 +164,15 @@ function Dialog({
   );
 }
 
-function Proof({ doc, edit }: { doc: Work; edit: (line: number) => void }) {
+function Proof({
+  doc,
+  edit,
+  ink,
+}: {
+  doc: Work;
+  ink: string;
+  edit: (line: number) => void;
+}) {
   const rows = doc.report?.proof_rows ?? [];
   const lines = doc.solution.trim().split(/\r?\n/);
   const [only, setOnly] = useState(doc.warnings.length > 0);
@@ -221,7 +229,7 @@ function Proof({ doc, edit }: { doc: Work; edit: (line: number) => void }) {
                 }}
               >
                 <path
-                  fill="#161c33"
+                  fill={ink}
                   d={paths.map((p) => "M" + p.join(" L") + "Z").join(" ")}
                 />
               </svg>
@@ -387,7 +395,7 @@ function Preview({
             )}
             <path
               d={path}
-              fill={contours ? (ink === "#20242c" ? "#090a0d" : ink) : "none"}
+              fill={contours ? ink : "none"}
               stroke={contours ? "none" : ink}
               strokeWidth="3.05"
               strokeLinecap="round"
@@ -453,7 +461,9 @@ function App() {
   );
   const [partial, setPartial] = useState<Work>();
   const [paper, setPaper] = useState(localStorage.paper || "grid"),
-    [ink, setInk] = useState(localStorage.ink || "blue");
+    [ink, setInk] = useState(
+      Object.hasOwn(colors, localStorage.ink) ? localStorage.ink : "blue",
+    );
   const [attempts, setAttempts] = useState(2);
   const [stroke, setStroke] = useState(false);
   const [fragment, setFragment] = useState<File>();
@@ -545,7 +555,8 @@ function App() {
         }
         if (data.samples.length) {
           setPaper(localStorage.paper || data.summary.paper);
-          setInk(localStorage.ink || data.summary.ink);
+          if (!Object.hasOwn(colors, localStorage.ink))
+            setInk(data.summary.ink);
         }
       })
       .catch(fail);
@@ -586,7 +597,8 @@ function App() {
         setFragment(undefined);
         if (data.samples.length) {
           setPaper(data.summary.paper);
-          setInk(data.summary.ink);
+          if (!Object.hasOwn(colors, localStorage.ink))
+            setInk(data.summary.ink);
         }
       }
       setNotice(
@@ -856,333 +868,344 @@ function App() {
       </header>
       <div className="editor">
         <aside>
-          <div className="row">
-            <h1>
-              {mode === "solution" && doc.id !== "demo"
-                ? "Решение"
-                : "Новая работа"}
-            </h1>
-            <button title="Как это работает" onClick={() => change("help")}>
-              <CircleHelp />
-            </button>
-          </div>
-          <fieldset disabled={!!busy}>
-            <div className="seg">
-              <button
-                className={mode === "task" ? "selected" : ""}
-                onClick={() => {
-                  setMode("task");
-                  setError("");
-                }}
-              >
-                <BookOpen />
-                Задание
-              </button>
-              <button
-                className={mode === "solution" ? "selected" : ""}
-                onClick={() => {
-                  setMode("solution");
-                  setError("");
-                }}
-              >
-                <FileText />
-                Свой текст
-              </button>
-            </div>
-            <div className="input">
-              <textarea
-                aria-label={
-                  mode === "task" ? "Условие задания" : "Текст решения"
-                }
-                ref={input}
-                value={text}
-                onChange={(e) => {
-                  setText(e.target.value);
-                  setRead(false);
-                  setError("");
-                }}
-                maxLength={5000}
-                placeholder={
-                  mode === "task"
-                    ? "Введите условие или добавьте фото…"
-                    : "Введите свой текст. Формулы можно записать в $…$"
-                }
-              />
-              {hasPhoto && (
-                <button className="photo" onClick={() => setPhoto(undefined)}>
-                  {photo.name.slice(0, 28)} <X />
-                </button>
-              )}
-              <div className="row">
-                {mode === "task" ? (
-                  <button
-                    className="attach"
-                    onClick={() => upload.current?.click()}
-                  >
-                    <ImagePlus />
-                    Добавить фото
-                  </button>
-                ) : (
-                  <span>
-                    {personal && outlines ? "Текст и формулы" : "LaTeX в $…$"}
-                  </span>
-                )}
-                <input
-                  ref={upload}
-                  hidden
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  onChange={(e) => {
-                    attach(e.target.files?.[0]);
-                    e.target.value = "";
-                  }}
-                />
-                {text ? (
-                  <button
-                    className="clear"
-                    title="Очистить"
-                    onClick={() => {
-                      setText("");
-                      setRead(false);
-                    }}
-                  >
-                    <Trash2 />
-                  </button>
-                ) : (
-                  <button
-                    className="link"
-                    onClick={() =>
-                      setText(mode === "task" ? info.demo : doc.solution)
-                    }
-                  >
-                    Пример
-                  </button>
-                )}
-              </div>
-            </div>
-            {read && mode === "task" && (
-              <p>Проверьте текст с фото. Для квадрата используйте x^2.</p>
-            )}
-            {mode === "solution" && personal && outlines && (
-              <p>
-                Формулы пишите как x_i^2. Строка из трёх дефисов начинает новый
-                лист.
-              </p>
-            )}
-            <hr />
-            <h3>Оформление</h3>
+          <div className="settings-scroll">
             <div className="row">
-              <label>Почерк</label>
-              <button className="link" onClick={() => change("profile")}>
-                <Plus />
-                {info.samples.length
-                  ? "Архив · " + info.samples.length
-                  : "Добавить свой"}
+              <h1>
+                {mode === "solution" && doc.id !== "demo"
+                  ? "Решение"
+                  : "Новая работа"}
+              </h1>
+              <button title="Как это работает" onClick={() => change("help")}>
+                <CircleHelp />
               </button>
             </div>
-            <button className="style row" onClick={() => change("style")}>
-              <div className="flex">
-                <Signature />
-                <span>
-                  {single
-                    ? "По фрагменту"
-                    : personal && stroke
-                      ? "Штрихи из архива"
-                      : personal
-                        ? outlines
-                          ? "Из моих записей"
-                          : "Мой почерк"
-                        : "Классический"}
-                </span>
+            <fieldset disabled={!!busy}>
+              <div className="seg">
+                <button
+                  className={mode === "task" ? "selected" : ""}
+                  onClick={() => {
+                    setMode("task");
+                    setError("");
+                  }}
+                >
+                  <BookOpen />
+                  Задание
+                </button>
+                <button
+                  className={mode === "solution" ? "selected" : ""}
+                  onClick={() => {
+                    setMode("solution");
+                    setError("");
+                  }}
+                >
+                  <FileText />
+                  Свой текст
+                </button>
               </div>
-              <ChevronDown />
-            </button>
-            {info.stroke && (
-              <div className="pen-sample">
-                <label className="link">
-                  <ImagePlus />
-                  {fragment
-                    ? fragment.name.slice(0, 27)
-                    : "Взять почерк с фото"}
+              <div className="input">
+                <textarea
+                  aria-label={
+                    mode === "task" ? "Условие задания" : "Текст решения"
+                  }
+                  ref={input}
+                  value={text}
+                  onChange={(e) => {
+                    setText(e.target.value);
+                    setRead(false);
+                    setError("");
+                  }}
+                  maxLength={5000}
+                  placeholder={
+                    mode === "task"
+                      ? "Введите условие или добавьте фото…"
+                      : "Введите свой текст. Формулы можно записать в $…$"
+                  }
+                />
+                {hasPhoto && (
+                  <button className="photo" onClick={() => setPhoto(undefined)}>
+                    {photo.name.slice(0, 28)} <X />
+                  </button>
+                )}
+                <div className="row">
+                  {mode === "task" ? (
+                    <button
+                      className="attach"
+                      onClick={() => upload.current?.click()}
+                    >
+                      <ImagePlus />
+                      Добавить фото
+                    </button>
+                  ) : (
+                    <span>
+                      {personal && outlines ? "Текст и формулы" : "LaTeX в $…$"}
+                    </span>
+                  )}
                   <input
+                    ref={upload}
                     hidden
-                    aria-label="Образец почерка"
                     type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    onChange={(event) => {
-                      const f = event.target.files?.[0];
-                      event.target.value = "";
-                      if (!f) return;
-                      if (f.size > 16000000) {
-                        setError("Образец до 16 МБ.");
-                        return;
-                      }
-                      setFragment(f);
-                      setSingle(true);
-                      setPersonal(true);
-                      setStroke(true);
-                      setOutlines(false);
-                      setContext(false);
-                      setError("");
-                      setInk("black");
+                    accept="image/png,image/jpeg,image/webp"
+                    onChange={(e) => {
+                      attach(e.target.files?.[0]);
+                      e.target.value = "";
                     }}
                   />
-                </label>
-                {single && (
-                  <button
-                    className="clear"
-                    title="Убрать образец"
-                    onClick={() => {
-                      resetReference();
-                      setPersonal(false);
-                    }}
+                  {text ? (
+                    <button
+                      className="clear"
+                      title="Очистить"
+                      onClick={() => {
+                        setText("");
+                        setRead(false);
+                      }}
+                    >
+                      <Trash2 />
+                    </button>
+                  ) : (
+                    <button
+                      className="link"
+                      onClick={() =>
+                        setText(mode === "task" ? info.demo : doc.solution)
+                      }
+                    >
+                      Пример
+                    </button>
+                  )}
+                </div>
+              </div>
+              {read && mode === "task" && (
+                <p>Проверьте текст с фото. Для квадрата используйте x^2.</p>
+              )}
+              {mode === "solution" && personal && outlines && (
+                <p>
+                  Формулы пишите как x_i^2. Строка из трёх дефисов начинает
+                  новый лист.
+                </p>
+              )}
+              <hr />
+              <h3>Оформление</h3>
+              <div className="palette" role="group" aria-label="Цвет ручки">
+                <strong>Ручка</strong>
+                {["black", "blue", "purple", "green"].map((id) => {
+                  const primary = id === "black" || id === "blue";
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      className={primary ? "pen-choice" : "extra-ink"}
+                      aria-label={colors[id]}
+                      title={colors[id]}
+                      aria-pressed={ink === id}
+                      onClick={() => {
+                        setInk(id);
+                        localStorage.ink = id;
+                      }}
+                    >
+                      <span style={{ background: info.inks[id] }}>
+                        {ink === id && <Check />}
+                      </span>
+                      {primary && colors[id].split(" ")[0]}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="row">
+                <label>Почерк</label>
+                <button className="link" onClick={() => change("profile")}>
+                  <Plus />
+                  {info.samples.length
+                    ? "Архив · " + info.samples.length
+                    : "Добавить свой"}
+                </button>
+              </div>
+              <button className="style row" onClick={() => change("style")}>
+                <div className="flex">
+                  <Signature />
+                  <span>
+                    {single
+                      ? "По фрагменту"
+                      : personal && stroke
+                        ? "Штрихи из архива"
+                        : personal
+                          ? outlines
+                            ? "Из моих записей"
+                            : "Мой почерк"
+                          : "Классический"}
+                  </span>
+                </div>
+                <ChevronDown />
+              </button>
+              {info.stroke && (
+                <div className="pen-sample">
+                  <label className="link">
+                    <ImagePlus />
+                    {fragment
+                      ? fragment.name.slice(0, 27)
+                      : "Взять почерк с фото"}
+                    <input
+                      hidden
+                      aria-label="Образец почерка"
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={(event) => {
+                        const f = event.target.files?.[0];
+                        event.target.value = "";
+                        if (!f) return;
+                        if (f.size > 16000000) {
+                          setError("Образец до 16 МБ.");
+                          return;
+                        }
+                        setFragment(f);
+                        setSingle(true);
+                        setPersonal(true);
+                        setStroke(true);
+                        setOutlines(false);
+                        setContext(false);
+                        setError("");
+                      }}
+                    />
+                  </label>
+                  {single && (
+                    <button
+                      className="clear"
+                      title="Убрать образец"
+                      onClick={() => {
+                        resetReference();
+                        setPersonal(false);
+                      }}
+                    >
+                      <X />
+                    </button>
+                  )}
+                </div>
+              )}
+              {single && (
+                <p>
+                  {fragment
+                    ? "Только этот образец. В архив он не попадёт."
+                    : "Загрузите строку из нескольких слов для новой генерации."}
+                </p>
+              )}
+              {personal && stroke && (
+                <div className="variants">
+                  <label htmlFor="attempts">Вариантов на фразу</label>
+                  <select
+                    id="attempts"
+                    value={attempts}
+                    onChange={(e) => setAttempts(Number(e.target.value))}
                   >
-                    <X />
-                  </button>
-                )}
-              </div>
-            )}
-            {single && (
-              <p>
-                {fragment
-                  ? "Только этот образец. В архив он не попадёт."
-                  : "Загрузите строку из нескольких слов для новой генерации."}
-              </p>
-            )}
-            {personal && stroke && (
-              <div className="variants">
-                <label htmlFor="attempts">Вариантов на фразу</label>
+                    <option value="2">2 · Быстрее</option>
+                    <option value="4">4 · Обычный отбор</option>
+                    <option value="6">6 · Тщательный отбор</option>
+                  </select>
+                </div>
+              )}
+              <div className="size-row row">
+                <label htmlFor="sheet-size">Формат PDF</label>
                 <select
-                  id="attempts"
-                  value={attempts}
-                  onChange={(e) => setAttempts(Number(e.target.value))}
-                >
-                  <option value="2">2 · Быстрее</option>
-                  <option value="4">4 · Обычный отбор</option>
-                  <option value="6">6 · Больше выбор</option>
-                </select>
-              </div>
-            )}
-            <div className="size-row row">
-              <label htmlFor="sheet-size">Формат PDF</label>
-              <select
-                id="sheet-size"
-                value={size}
-                onChange={(e) => {
-                  setSize(e.target.value);
-                  localStorage.pdfSize = e.target.value;
-                }}
-              >
-                <option value="a4">A4 · 210 × 297 мм</option>
-                <option value="a5">A5 · 148 × 210 мм</option>
-                <option value="letter">Letter · 216 × 279 мм</option>
-                <option value="auto">Исходный</option>
-              </select>
-            </div>
-            <label>Бумага</label>
-            <div className="papers">
-              {papers.map(([id, label]) => (
-                <button
-                  key={id}
-                  className={paper === id ? "chosen" : ""}
-                  onClick={() => {
-                    localStorage.paper = id;
-                    setPaper(id);
+                  id="sheet-size"
+                  value={size}
+                  onChange={(e) => {
+                    setSize(e.target.value);
+                    localStorage.pdfSize = e.target.value;
                   }}
                 >
-                  <i className={id} />
-                  {label}
-                </button>
-              ))}
-            </div>
-            <div className="row palette">
-              <label>Чернила</label>
-              <div className="flex">
-                {Object.entries(info.inks).map(([id, c]) => (
+                  <option value="a4">A4 · 210 × 297 мм</option>
+                  <option value="a5">A5 · 148 × 210 мм</option>
+                  <option value="letter">Letter · 216 × 279 мм</option>
+                  <option value="auto">Исходный</option>
+                </select>
+              </div>
+              <label>Бумага</label>
+              <div className="papers">
+                {papers.map(([id, label]) => (
                   <button
                     key={id}
-                    title={colors[id]}
-                    aria-pressed={ink === id}
-                    style={{ background: c, outlineColor: c }}
+                    className={paper === id ? "chosen" : ""}
                     onClick={() => {
-                      setInk(id);
-                      localStorage.ink = id;
+                      localStorage.paper = id;
+                      setPaper(id);
                     }}
                   >
-                    {ink === id && <Check />}
+                    <i className={id} />
+                    {label}
                   </button>
                 ))}
               </div>
-            </div>
-          </fieldset>
-          {doc.report?.engine?.startsWith("stroke-") ? (
-            <p className="used">
-              Модель штрихов ·{" "}
-              {doc.report.fragment ? "отдельный образец" : "архив"} · строк для
-              образца {doc.report.references}
-            </p>
-          ) : doc.report?.format === "outlines" ? (
-            <button className="used" onClick={() => change("profile")}>
-              Из записей взято {doc.report.sampled} фрагм. · достроено знаков{" "}
-              {doc.report.synthesized}
-            </button>
-          ) : doc.report?.used ? (
-            <button className="used" onClick={() => change("profile")}>
-              В работе использовано {doc.report.used} из {doc.report.lines}{" "}
-              строк
-              {doc.report.context
-                ? " · совпадений по теме " + doc.report.matches
-                : ""}
-            </button>
-          ) : null}
-          {!modal && message}
-          {doc.report?.proof_rows?.length ? (
-            <button
-              type="button"
-              className={"verify " + (doc.warnings.length ? "warn" : "")}
-              disabled={!!busy}
-              onClick={() => change("proof")}
-            >
-              <BookOpen /> Сверить строки
-              {doc.warnings.length ? " · проверить " + doc.warnings.length : ""}
-            </button>
-          ) : null}
-          {doc.warnings.length > 0 && !doc.report?.proof_rows && (
-            <p>Проверьте символы в строках {doc.warnings.join(", ")}.</p>
-          )}
-          <button
-            className="primary"
-            disabled={
-              !!busy || (single && !fragment) || (!text.trim() && !hasPhoto)
-            }
-            onClick={generate}
-          >
-            {busy ? (
-              <>
-                <LoaderCircle className="spin" />
-                Создаю работу…
-              </>
-            ) : (
-              <>
-                <Sparkles />
-                {mode === "task" ? "Решить и оформить" : "Оформить текст"}
-              </>
+            </fieldset>
+            {doc.report?.engine?.startsWith("stroke-") ? (
+              <p className="used">
+                Модель штрихов ·{" "}
+                {doc.report.fragment ? "отдельный образец" : "архив"} · строк
+                для образца {doc.report.references}
+              </p>
+            ) : doc.report?.format === "outlines" ? (
+              <button className="used" onClick={() => change("profile")}>
+                Из записей взято {doc.report.sampled} фрагм. · достроено знаков{" "}
+                {doc.report.synthesized}
+              </button>
+            ) : doc.report?.used ? (
+              <button className="used" onClick={() => change("profile")}>
+                В работе использовано {doc.report.used} из {doc.report.lines}{" "}
+                строк
+                {doc.report.context
+                  ? " · совпадений по теме " + doc.report.matches
+                  : ""}
+              </button>
+            ) : null}
+            {!modal && message}
+            {doc.report?.proof_rows?.length ? (
+              <button
+                type="button"
+                className={"verify " + (doc.warnings.length ? "warn" : "")}
+                disabled={!!busy}
+                onClick={() => change("proof")}
+              >
+                <BookOpen /> Сверить строки
+                {doc.warnings.length
+                  ? " · проверить " + doc.warnings.length
+                  : ""}
+              </button>
+            ) : null}
+            {doc.warnings.length > 0 && !doc.report?.proof_rows && (
+              <p>Проверьте символы в строках {doc.warnings.join(", ")}.</p>
             )}
-          </button>
-          <button
-            disabled={!!busy}
-            className="engine"
-            onClick={() => change("settings")}
-          >
-            {mode === "solution"
-              ? "Рукописный текст"
-              : ai
-                ? info.model
-                : "Локально · уравнения с x"}
-            {" · " +
-              (info.device === "mps" ? "Metal" : info.device.toUpperCase())}
-            <ChevronDown />
-          </button>
+          </div>
+          <div className="generate-actions">
+            <button
+              className="primary"
+              disabled={
+                !!busy || (single && !fragment) || (!text.trim() && !hasPhoto)
+              }
+              onClick={generate}
+            >
+              {busy ? (
+                <>
+                  <LoaderCircle className="spin" />
+                  Создаю работу…
+                </>
+              ) : (
+                <>
+                  <Sparkles />
+                  {mode === "task" ? "Решить и оформить" : "Оформить текст"}
+                </>
+              )}
+            </button>
+            <button
+              disabled={!!busy}
+              className="engine"
+              onClick={() => change("settings")}
+            >
+              {mode === "solution"
+                ? "Рукописный текст"
+                : ai
+                  ? info.model
+                  : "Локально · уравнения с x"}
+              {" · " +
+                (info.device === "mps" ? "Metal" : info.device.toUpperCase())}
+              <ChevronDown />
+            </button>
+          </div>
         </aside>
         <Preview
           key={displayed.id}
@@ -1206,6 +1229,7 @@ function App() {
           {modal === "proof" && (
             <Proof
               doc={doc}
+              ink={info.inks[ink]}
               edit={(line) => {
                 change(null);
                 showText();
@@ -1252,6 +1276,7 @@ function App() {
                       onClick={() => {
                         setPaper(info.summary.paper);
                         setInk(info.summary.ink);
+                        localStorage.ink = info.summary.ink;
                       }}
                     >
                       Применить бумагу и цвет
@@ -1432,7 +1457,6 @@ function App() {
                       setStroke(true);
                       setPersonal(true);
                       setOutlines(false);
-                      setInk("black");
                       change(null);
                     }}
                   >
@@ -1483,7 +1507,6 @@ function App() {
                       resetReference();
                       setPersonal(true);
                       setOutlines(true);
-                      setInk("black");
                       setPaper("grid");
                       change(null);
                     }}

@@ -2,26 +2,29 @@
 
 import re
 import numpy as np
-from . import ink
+from . import ink, nib
+from .nib import outline as outline
 from .transfer import Profile, slant as slant
 
 
 def fragment(raw):
     crops, _ = ink.scan(ink.photo(raw))
     result = []
+    widths = []
     for crop in crops[:4]:
         try:
             q = ink.trace_crop(crop)
         except (ValueError, SystemExit):
             continue
         result.append((q, ink.pen_model().read(q)))
+        widths.append(nib.measure(crop))
         if len(result) == 3:
             break
     if not result:
         raise ValueError(
             "Не удалось восстановить штрихи. Выберите строку с несколькими словами."
         )
-    return result
+    return nib.References(result, nib.weight(widths))
 
 
 def safe(text):
@@ -50,7 +53,9 @@ def select(refs):
             min(letters, 32) + 18 * letters / max(len(s), 1) - 0.012 * abs(len(q) - 700)
         )
 
-    return sorted(refs, key=score, reverse=True)[:5]
+    return nib.References(
+        sorted(refs, key=score, reverse=True)[:5], getattr(refs, "weight", 1.0)
+    )
 
 
 def chunks(text):
@@ -260,30 +265,10 @@ class Writer:
             return left + [q + [advance, 0] for q in right], a or b
 
 
-def outline(stroke):
-    """Taper a continuous nib at stroke ends. Keep the centreline and original pen lifts."""
-    a = np.asarray(stroke, dtype=float)
-    a = a[np.r_[True, np.linalg.norm(np.diff(a, axis=0), axis=1) > 0.035]]
-    if len(a) == 1:
-        angle = np.linspace(0, 2 * np.pi, 12)
-        return a + np.stack([np.cos(angle), np.sin(angle)], 1) * 1.01
-    if len(a) > 3:
-        a[1:-1] = 0.18 * a[:-2] + 0.64 * a[1:-1] + 0.18 * a[2:]
-    v = np.gradient(a, axis=0)
-    tangent = v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 0.001)
-    normal = tangent[:, ::-1] * [1, -1]
-    d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(a, axis=0), axis=1))]
-    taper = np.minimum(np.minimum(d, d[-1] - d) / 3, 1)
-    w = (0.73 + 0.16 * tangent[:, 1] + 0.075 * np.abs(tangent[:, 0])) * (
-        0.69 + 0.31 * taper
-    )
-    offset = normal * w[:, None]
-    return np.concatenate([a + offset, (a - offset)[::-1]])
-
-
 def generate(text, refs, progress, seed, attempts=2, on_page=None):
     safe(text)
     writer = Writer(refs, seed, attempts)
+    weight = getattr(refs, "weight", 1.0)
     rng = writer.rng
     pages = []
     page = []
@@ -315,10 +300,10 @@ def generate(text, refs, progress, seed, attempts=2, on_page=None):
         height = min(rng.uniform(9.2, 9.85), (803 - left) / max(1, high[0] - low[0]))
         if center:
             left = (827 - (high[0] - low[0]) * height) / 2 + rng.uniform(-24, 10)
-        y = max(baseline, bottom + 1.8 - low[1] * height)
+        y = max(baseline, bottom + 2.8 - low[1] * height)
         if y + high[1] * height > 1059 or (center and y > 982):
             finish()
-            y = max(baseline, bottom + 1.8 - low[1] * height)
+            y = max(baseline, bottom + 2.8 - low[1] * height)
         if y + high[1] * height > 1059 or height < 5.4:
             raise ValueError("Разбейте длинную формулу.")
         if height < 7 or y + low[1] * height < 1:
@@ -333,7 +318,9 @@ def generate(text, refs, progress, seed, attempts=2, on_page=None):
         )
         for path in parts:
             points = (path - [low[0], 0]) * height + [left, y]
-            page.append(outline(points).round(2).tolist())
+            # A compressed row needs a finer pen to keep the counters of letters open.
+            scale = weight * np.clip(height / 9.45, 0.76, 1.02)
+            page.append(outline(points, scale).round(2).tolist())
         bottom = y + high[1] * height
         baseline = max(baseline + 38.3, y + 33)
 
@@ -375,7 +362,8 @@ def generate(text, refs, progress, seed, attempts=2, on_page=None):
                     gap = rng.uniform(1.25, 1.92)
                     if writer.spacing is not None:
                         gap += 0.75 * (writer.spacing - 1.585)
-            if x + gap + width > 111 and parts:
+            # Keep punctuation attached and avoid squeezing whole lines into dense ink.
+            if x + gap + width > 96 and parts and word[0] not in ".,:;!?":
                 place(parts, False, raw.startswith("  "))
                 x = 0
                 gap = 0
@@ -397,6 +385,7 @@ def generate(text, refs, progress, seed, attempts=2, on_page=None):
             attempts=attempts,
             references=len(writer.refs),
             word_gap=writer.spacing,
+            pen_weight=weight,
             segments=len(writer.metrics),
             retries=sum(r["retries"] for r in writer.metrics),
             repaired=sum(int(r["repaired"]) for r in writer.metrics),

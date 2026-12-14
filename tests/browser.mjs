@@ -40,12 +40,18 @@ try {
     .getByRole("img", { name: "Рукописная страница" })
     .screenshot();
   await button("Свой текст").click();
+  await button("Чёрная ручка").click();
+  await button("Синяя ручка").click();
   const ownText = "Тогда получим ответ\n---\nПроверим решение\n---\nВсё верно";
   await page.getByRole("textbox").fill(ownText);
   await page
     .getByLabel("Образец почерка")
     .setInputFiles({ name: "line.png", mimeType: "image/png", buffer: image });
   await button("По фрагменту").waitFor();
+  assert.equal(
+    await button("Синяя ручка").getAttribute("aria-pressed"),
+    "true",
+  );
   await page.getByLabel("Вариантов на фразу").selectOption("6");
   await page.getByLabel("Формат PDF").selectOption("a5");
   await button("Оформить текст").click();
@@ -55,6 +61,7 @@ try {
   assert(proofUrl.includes("preview=true") && proofUrl.includes("size=a5"));
   const preview = await page.request.get(base + proofUrl);
   assert(preview.ok());
+  assert(proofUrl.includes("ink=blue"));
   assert.equal((await preview.body()).toString("ascii", 0, 5), "%PDF-");
   await page.getByText(/отдельный образец/).waitFor({ timeout: 300000 });
   const first = await (await page.request.get(base + "/api/state")).json();
@@ -65,6 +72,7 @@ try {
   assert.equal(own.solution, ownText);
   assert.equal(own.pages.length, 3);
   assert.equal(own.report.size, "a5");
+  assert.equal(own.report.ink, "blue");
   assert.deepEqual(
     (
       await (
@@ -78,11 +86,28 @@ try {
   assert.equal(own.report.attempts, 6);
   assert.equal(own.report.fragment, true);
   assert.equal(own.report.proof_rows.length, 3);
+  await button("Чёрная ручка").click();
+  assert(
+    (await page.locator("header a.download").getAttribute("href")).includes(
+      "ink=black",
+    ),
+  );
+  assert((await proof.getAttribute("href")).includes("ink=black"));
+  const inks = (await (await page.request.get(base + "/api/state")).json())
+    .inks;
+  assert.equal(
+    await page.locator(".sheet > svg > path").last().getAttribute("fill"),
+    inks.black,
+  );
   await page.getByRole("button", { name: /Сверить строки/ }).click();
   const review = page.getByRole("dialog");
   const only = review.getByRole("checkbox");
   if (await only.count()) await only.uncheck();
   await review.getByText("Проверим решение", { exact: true }).waitFor();
+  assert.equal(
+    await review.locator("article svg path").first().getAttribute("fill"),
+    inks.black,
+  );
   await review.getByRole("button", { name: "К тексту" }).nth(1).click();
   const area = page.getByRole("textbox");
   await page.waitForFunction(
@@ -115,6 +140,10 @@ try {
   } else {
     await button("Мой почерк").nth(1).waitFor();
   }
+  assert.equal(
+    await button("Чёрная ручка").getAttribute("aria-pressed"),
+    "true",
+  );
   await page.getByRole("textbox").fill("2x+10=0");
   await button("Решить и оформить").click();
   await page

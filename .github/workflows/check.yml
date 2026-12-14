@@ -21,4 +21,4 @@ jobs:
       - run: python brc.py install
       - run: python brc.py doctor --device cpu
       - run: python brc.py test
-      - run: python skills/brc-maxing/scripts/brc.py --device cpu render smoke.pdf --literal "Пусть дана матрица" --fragment .runtime/scrawler/examples/from_scan.png
+      - run: python skills/brc-maxing/scripts/brc.py --device cpu render smoke.pdf --literal "Пусть дана матрица" --fragment .runtime/scrawler/examples/from_scan.png --both-inks

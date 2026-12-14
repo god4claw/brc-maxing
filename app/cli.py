@@ -61,6 +61,11 @@ def cli():
     )
     render.add_argument("--paper", choices=["grid", "plain", "lined"])
     render.add_argument("--ink", choices=INKS)
+    render.add_argument(
+        "--both-inks",
+        action="store_true",
+        help="Write black and blue PDFs from the same pen strokes",
+    )
     render.add_argument("--size", choices=["a4", "a5", "letter", "auto"], default="a4")
     render.add_argument(
         "--preview-pages",
@@ -122,8 +127,30 @@ def cli():
         )
     if args.action == "render":
         preview = args.output.with_suffix(".preview.pdf")
-        if args.preview_pages and preview.exists():
-            raise ValueError(f"Файл {preview} уже существует. Выберите новое имя.")
+        alternate = None
+        files = [args.output]
+        if args.preview_pages:
+            files.append(preview)
+        if args.both_inks:
+            args.ink = args.ink or "black"
+            if args.ink not in ("black", "blue"):
+                parser.error(
+                    "--both-inks совместим только с --ink black или --ink blue"
+                )
+            other = "blue" if args.ink == "black" else "black"
+            second = args.output.with_suffix(f".{other}.pdf")
+            second_preview = second.with_suffix(".preview.pdf")
+            files.append(second)
+            if args.preview_pages:
+                files.append(second_preview)
+            alternate = dict(
+                ink=other,
+                output=str(second.resolve()),
+                preview=str(second_preview.resolve()) if args.preview_pages else None,
+            )
+        for path in files:
+            if path.exists():
+                raise ValueError(f"Файл {path} уже существует. Выберите новое имя.")
         if args.text or args.literal is not None:
             args.task = args.task or "Свой текст"
         elif not args.task:
@@ -166,8 +193,6 @@ def cli():
             return pages
         if args.action == "match":
             return profile.build(pages, args.query)
-        if args.output.exists():
-            raise ValueError("Файл уже существует. Выберите новое имя.")
         pref = profile.build(pages, args.task)
         refs = (
             archive.references(c, pages, pref["examples"])
@@ -189,6 +214,17 @@ def cli():
     color = args.ink or ("black" if args.fragment else pref["ink"])
     paper = args.paper or pref["paper"]
 
+    def write_pdfs(sheets, contours, partial):
+        targets = [(preview if partial else args.output, color)]
+        if alternate:
+            targets.append((second_preview if partial else second, other))
+        for path, shade in targets:
+            data = pdf(sheets, shade, paper, contours, args.size)
+            with path.open("xb") as file:
+                file.write(data)
+            if partial:
+                log("Превью · " + str(path.resolve()))
+
     def write_preview(sheets, contours=True, complete=False):
         nonlocal preview_count
         if (
@@ -198,11 +234,8 @@ def cli():
         ):
             return
         selected = sheets[: args.preview_pages]
-        data = pdf(selected, color, paper, contours, args.size)
-        with preview.open("xb") as output:
-            output.write(data)
+        write_pdfs(selected, contours, True)
         preview_count = len(selected)
-        log("Превью · " + str(preview.resolve()))
 
     if args.fragment or args.stroke:
         refs = pen.select(
@@ -220,9 +253,7 @@ def cli():
         result, warnings = ink.generate(solution, refs, log, seed, pref["layout"])
     contours = extra.get("format") == "outlines"
     write_preview(result, contours, complete=True)
-    data = pdf(result, color, paper, contours, args.size)
-    with args.output.open("xb") as file:
-        file.write(data)
+    write_pdfs(result, contours, False)
     key = None
     if args.save:
         key = uuid4().hex
@@ -252,6 +283,8 @@ def cli():
         work_id=key,
         preview=str(preview.resolve()) if preview_count else None,
         preview_pages=preview_count,
+        ink=color,
+        alternate=alternate,
         size=args.size,
         **extra,
         pages=len(result),

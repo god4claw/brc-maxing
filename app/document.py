@@ -5,7 +5,7 @@ from reportlab.pdfgen.canvas import Canvas
 from .ink import W, H
 from . import lettering
 
-INKS = {"blue": "#2449ac", "black": "#20242c", "purple": "#6943b8", "green": "#147468"}
+INKS = {"blue": "#1d409f", "black": "#15171c", "purple": "#6943b8", "green": "#147468"}
 
 
 SIZES = {"a4": A4, "a5": A5, "letter": letter}
@@ -41,7 +41,7 @@ def pdf(pages, ink="blue", paper="grid", outlines=False, size="auto"):
                     for i in range(44):
                         x = i * lettering.GRID + 1
                         canvas.line(x, 0, x, lettering.H)
-            canvas.setFillColor(HexColor("#090a0d" if ink == "black" else INKS[ink]))
+            canvas.setFillColor(HexColor(INKS[ink]))
             path = canvas.beginPath()
             for points in page:
                 path.moveTo(*points[0])
