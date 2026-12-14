@@ -27,12 +27,13 @@ def fragment(raw):
     return nib.References(result, nib.weight(widths))
 
 
+MAX_TEXT = 12_000
+
+
 def safe(text):
-    if (
-        not text.strip()
-        or len(text) > 5000
-        or any(s.count("$") % 2 for s in text.splitlines())
-    ):
+    if len(text) > MAX_TEXT:
+        raise ValueError(f"До {MAX_TEXT} знаков. Разделите работу по задачам.")
+    if not text.strip() or any(s.count("$") % 2 for s in text.splitlines()):
         raise ValueError("Проверьте длину текста и парные знаки доллара вокруг формул.")
     if re.search(
         r"\\(?:def|gdef|newcommand|require|href|include|html|unicode|style|class|csname|let|expandafter)",
@@ -265,6 +266,27 @@ class Writer:
             return left + [q + [advance, 0] for q in right], a or b
 
 
+def fit_last_row(page, spans, row):
+    """Use spare leading before a hard break, keeping every letter at its original scale."""
+    if len(spans) < 3 or not row:
+        return False
+    # The incoming row starts at its intended position, just beyond the page.
+    groups = [page[s["start"] : s["end"]] for s in spans] + [row]
+    ys = [np.concatenate(group)[:, 1] for group in groups]
+    excess = ys[-1].max() - 1059
+    if excess <= 0:
+        return True
+    spare = np.maximum(0, [b.min() - a.max() - 4.0 for a, b in zip(ys, ys[1:])])
+    if excess > 48 or excess > spare.sum():
+        return False
+    # Distribute the change across gaps without moving the first row or changing x.
+    for group, shift in zip(groups[1:], np.cumsum(spare) * excess / spare.sum()):
+        for path in group:
+            for pt in path:
+                pt[1] = round(float(pt[1] - shift), 2)
+    return True
+
+
 def generate(text, refs, progress, seed, attempts=2, on_page=None):
     safe(text)
     writer = Writer(refs, seed, attempts)
@@ -290,7 +312,7 @@ def generate(text, refs, progress, seed, attempts=2, on_page=None):
         bottom = 3
         page = []
 
-    def place(parts, center, indent):
+    def place(parts, center, indent, final=False):
         nonlocal baseline, bottom
         if not parts:
             return
@@ -301,11 +323,28 @@ def generate(text, refs, progress, seed, attempts=2, on_page=None):
         if center:
             left = (827 - (high[0] - low[0]) * height) / 2 + rng.uniform(-24, 10)
         y = max(baseline, bottom + 2.8 - low[1] * height)
-        if y + high[1] * height > 1059 or (center and y > 982):
-            finish()
-            y = max(baseline, bottom + 2.8 - low[1] * height)
-        if y + high[1] * height > 1059 or height < 5.4:
+        if height < 5.4:
             raise ValueError("Разбейте длинную формулу.")
+        # A compressed row needs a finer pen to keep the counters of letters open.
+        scale = weight * np.clip(height / 9.45, 0.76, 1.02)
+
+        def contours(y):
+            return [
+                outline((path - [low[0], 0]) * height + [left, y], scale)
+                .round(2)
+                .tolist()
+                for path in parts
+            ]
+
+        ink_row = contours(y)
+        if y + high[1] * height > 1059 or (center and y > 982):
+            spans = [s for s in proof_rows if s["page"] == len(pages) + 1]
+            if not (final and not center and fit_last_row(page, spans, ink_row)):
+                finish()
+                y = max(baseline, bottom + 2.8 - low[1] * height)
+                if y + high[1] * height > 1059:
+                    raise ValueError("Разбейте длинную формулу.")
+                ink_row = contours(y)
         if height < 7 or y + low[1] * height < 1:
             warnings.append(i + 1)
         proof_rows.append(
@@ -316,11 +355,7 @@ def generate(text, refs, progress, seed, attempts=2, on_page=None):
                 end=len(page) + len(parts),
             )
         )
-        for path in parts:
-            points = (path - [low[0], 0]) * height + [left, y]
-            # A compressed row needs a finer pen to keep the counters of letters open.
-            scale = weight * np.clip(height / 9.45, 0.76, 1.02)
-            page.append(outline(points, scale).round(2).tolist())
+        page.extend(ink_row)
         bottom = y + high[1] * height
         baseline = max(baseline + 38.3, y + 33)
 
@@ -372,7 +407,8 @@ def generate(text, refs, progress, seed, attempts=2, on_page=None):
             shift = [x - a[:, 0].min(), rng.uniform(-0.08, 0.08)]
             parts.extend(p + shift for p in strokes)
             x += width
-        place(parts, center, raw.startswith("  "))
+        next_line = next((t.strip() for t in rows[i + 1 :] if t.strip()), "")
+        place(parts, center, raw.startswith("  "), final=next_line in ("", "---"))
     finish()
     if not pages or len(pages) > 10:
         raise ValueError("Укажите текст объёмом от 1 до 10 листов.")

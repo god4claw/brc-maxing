@@ -42,6 +42,9 @@ try {
   await button("Свой текст").click();
   await button("Чёрная ручка").click();
   await button("Синяя ручка").click();
+  const large = "Строка для проверки длины.\n".repeat(240) + "Конец работы";
+  await page.getByRole("textbox").fill(large);
+  assert.equal(await page.getByRole("textbox").inputValue(), large);
   const ownText = "Тогда получим ответ\n---\nПроверим решение\n---\nВсё верно";
   await page.getByRole("textbox").fill(ownText);
   await page

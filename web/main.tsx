@@ -673,6 +673,17 @@ function App() {
     }
   }
   async function generate() {
+    if (
+      text.trim().length >
+      (mode === "solution" && personal && stroke ? 12000 : 5000)
+    ) {
+      setError(
+        mode === "solution" && personal && stroke
+          ? "В решении больше 12 000 знаков. Разделите его по задачам."
+          : "В этом режиме до 5 000 знаков. Для длинного решения выберите «Свой текст» и почерк по фото или штрихам из архива.",
+      );
+      return;
+    }
     setError("");
     setPartial(undefined);
     setBusy("Готовлю задание");
@@ -914,7 +925,6 @@ function App() {
                     setRead(false);
                     setError("");
                   }}
-                  maxLength={5000}
                   placeholder={
                     mode === "task"
                       ? "Введите условие или добавьте фото…"

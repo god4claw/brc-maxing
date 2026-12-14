@@ -2,7 +2,11 @@
 
 **Хочешь поднять БРС, а на домашку остался один вечер?** Пришли задание и пару строк своего почерка в Codex или Claude Code. Навык решит задачи, покажет первые листы и соберёт всю работу в PDF.
 
-**[Скачать](https://github.com/moti4k/brc-maxing/releases/latest)**　·　[Запустить сайт](GUIDE.md#первый-запуск)　·　[Установить навык](GUIDE.md#codex-и-claude-code)　·　[Смотреть ролик](https://github.com/moti4k/brc-maxing/releases/download/v0.4.0/BRS-Maxing.mp4)
+**[Скачать](https://github.com/moti4k/brc-maxing/releases/latest)**　·　[Запустить сайт](GUIDE.md#первый-запуск)　·　[Установить навык](GUIDE.md#codex-и-claude-code)　·　[Видео со звуком](https://github.com/moti4k/brc-maxing/releases/download/v0.4.0/BRS-Maxing.mp4)
+
+### Как это работает
+
+[![ДЗ по дискретному анализу от условия до рукописного PDF. Без звука, 35 секунд](examples/brs-maxing.gif)](https://github.com/moti4k/brc-maxing/releases/download/v0.4.0/BRS-Maxing.mp4)
 
 ### Попробуй на своём тексте
 

@@ -28,6 +28,66 @@ class PreviewForExport(TestCase):
         self.assertIs(snapshots[1][0], pages[0])
         self.assertEqual(w.part.call_count, 65)
 
+    def test_final_line_fits_before_preview_and_preserves_shapes(self):
+        def generate(count):
+            snapshots = []
+            with patch.object(pen, "Writer") as writer:
+                w = writer.return_value
+                w.refs = w.metrics = []
+                w.rng = np.random.default_rng(42)
+                w.spacing = None
+                w.part.return_value = (
+                    [np.array([[0.0, 0.0], [8.0, 1.0], [12.0, 0.0]])],
+                    False,
+                )
+                pages, _, meta = pen.generate(
+                    "Строка\n" * count + "---\nОтвет",
+                    [],
+                    lambda _: None,
+                    42,
+                    on_page=snapshots.append,
+                )
+            self.assertEqual(pages[:2], snapshots[-1])
+            self.assertEqual(len(meta["proof_rows"]), count + 1)
+            return pages
+
+        regular = generate(26)
+        tight = generate(27)
+        self.assertEqual(list(map(len, tight)), [27, 1])
+        for before, after in zip(regular[0], tight[0]):
+            np.testing.assert_allclose(
+                np.diff(before, axis=0), np.diff(after, axis=0), atol=0.011
+            )
+        self.assertLessEqual(max(y for path in tight[0] for _, y in path), 1059)
+        self.assertEqual(len(generate(31)), 3)
+
+    def test_long_pasted_solution_is_not_truncated(self):
+        from fastapi.testclient import TestClient
+
+        client = TestClient(main.app)
+        text = "Задача №1\n" + "Длинная строка.\n" * 400 + "Конец"
+
+        def send(body, stroke=True):
+            return client.post(
+                "/api/jobs",
+                headers={"x-brs": "1"},
+                data={
+                    "personal": "true",
+                    "stroke": str(stroke).lower(),
+                    "mode": "solution",
+                    "task": body,
+                },
+            )
+
+        with patch.object(main.worker, "submit") as submit:
+            reply = send(text)
+            self.assertEqual(reply.status_code, 200)
+            main.jobs.pop(reply.json()["id"])
+            self.assertEqual(submit.call_args.args[2], text)
+            self.assertEqual(send(text, False).status_code, 400)
+            self.assertEqual(send(text + "а" * 12000).status_code, 422)
+            submit.assert_called_once()
+
     def test_running_preview_then_saved_work(self):
         key = "preview_test"
         pages = [[[[10.0, 10.0], [20.0, 20.0], [20.0, 10.0]]]] * 3

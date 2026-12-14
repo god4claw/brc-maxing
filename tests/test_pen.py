@@ -103,7 +103,8 @@ class PenTests(TestCase):
         self.assertEqual(
             list(pen.chunks("Тогда $x+1$")), [(False, "Тогда"), (True, "x+1")]
         )
-        for bad in ["", "$x", r"$\href{a}$", "x" * 5001]:
+        pen.safe("а" * 12000)
+        for bad in ["", "$x", r"$\href{a}$", "x" * 12001]:
             with self.assertRaises(ValueError):
                 pen.safe(bad)
         with self.assertRaises(ValueError):

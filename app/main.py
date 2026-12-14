@@ -354,7 +354,7 @@ def run(
 
 @app.post("/api/jobs")
 def submit(
-    task: str = Form("", max_length=5000),
+    task: str = Form("", max_length=pen.MAX_TEXT),
     mode: Literal["task", "solution"] = Form(),
     personal: bool = Form(False),
     ai: bool = Form(False),
@@ -372,6 +372,13 @@ def submit(
         if not fragment or len(fragment) > 16_000_000:
             raise ValueError("Нужен образец до 16 МБ.")
         personal = stroke = True
+    task = task.replace("\r\n", "\n").strip()
+    if mode == "solution" and stroke:
+        pen.safe(task)
+    elif len(task) > 5000:
+        raise ValueError(
+            "В этом режиме доступно до 5000 знаков. Для длинного решения выберите свой текст и почерк по фото или штрихам из архива."
+        )
     if attempts not in (2, 4, 6):
         raise ValueError("Выберите 2, 4 или 6 вариантов.")
     if stroke and (not personal or outlines):
@@ -388,7 +395,7 @@ def submit(
     worker.submit(
         run,
         key,
-        task.replace("\r\n", "\n").strip(),
+        task,
         mode,
         personal,
         data,

@@ -62,8 +62,11 @@ def scan(data):
             continue
         rows.append((int(a), int(b), int(cols[0]), int(cols[-1])))
     # Wide photographs may still contain several separate lines.
-    full_rows = [r for r in rows if r[3] - r[2] > 0.26 * w and r[1] - r[0] >= 0.12 * h]
-    if 4 * h <= w <= 65 * h and len(full_rows) < 2:
+    wide = 4 * h <= w <= 65 * h
+    full_rows = [r for r in rows if r[3] - r[2] > 0.26 * w and r[1] - r[0] >= 0.08 * h]
+    if wide and len(full_rows) >= 2:
+        rows = full_rows
+    elif wide:
         return [gray], {"rows": 1}
     if not rows:
         raise ValueError(
@@ -112,9 +115,16 @@ def scan(data):
         b, g, r = np.median(color[mask.astype(bool)], axis=0)
         metrics["ink"] = "blue" if b - r > 25 else "black"
     picks = []
-    for a, b, left, right in rows:
+    for i, (a, b, left, right) in enumerate(rows):
         pad = max(3, (b - a) // 6)
-        crop = gray[max(a - pad, 0) : b + pad, max(0, left - pad) : right + pad]
+        if wide:
+            # Density identifies only the body of cursive letters. Keep ascenders
+            # and descenders up to the midway point between adjacent lines.
+            top = (rows[i - 1][1] + a) // 2 if i else 0
+            end = (b + rows[i + 1][0]) // 2 if i + 1 < len(rows) else h
+            crop = gray[max(top, a - 2 * (b - a)) : min(end, b + 2 * (b - a))]
+        else:
+            crop = gray[max(a - pad, 0) : b + pad, max(0, left - pad) : right + pad]
         ratio = crop.shape[1] / crop.shape[0]
         if 3 <= ratio <= 65:
             # Favour continuous writing over isolated numbers, borders and fractions.

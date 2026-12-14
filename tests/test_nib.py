@@ -37,6 +37,19 @@ class InkQuality(TestCase):
             pen.select(nib.References([(np.ones((50, 3)), "слова")], 1.14)).weight, 1.14
         )
 
+    def test_three_lines_in_a_wide_photo_keep_their_ascenders(self):
+        image = np.full((300, 1600), 255, np.uint8)
+        for y in (50, 150, 250):
+            for x in range(90, 1480, 36):
+                cv2.ellipse(image, (x, y), (11, 12), 0, 0, 360, 0, 3)
+            cv2.line(image, (245, y - 34), (245, y), 0, 3)
+        crops, metrics = ink.scan(cv2.imencode(".png", image)[1].tobytes())
+        self.assertEqual(metrics["rows"], 3)
+        self.assertEqual(len(crops), 3)
+        for c in crops:
+            self.assertGreaterEqual(c.shape[0], 70)
+            self.assertGreater(np.count_nonzero(c[:, 245] < 30), 30)
+
     def test_caps_turnarounds_and_dots(self):
         for path in [[[0, 0], [10, 0]], [[1, 1], [1, 1]], [[0, 0], [5, 0], [0, 0]]]:
             ring = nib.outline(path)
