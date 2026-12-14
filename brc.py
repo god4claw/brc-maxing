@@ -127,6 +127,10 @@ def main():
 
 
 if __name__ == "__main__":
+    # Windows may pipe through a legacy code page before PYTHONUTF8 reaches subprocesses.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
     try:
         main()
     except KeyboardInterrupt:
