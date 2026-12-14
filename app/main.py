@@ -16,7 +16,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import ink, solver, archive, profile, lettering, pen
+from . import ink, solver, archive, profile, lettering, pen, styles
 from .document import pdf, INKS
 from .ink import ROOT
 
@@ -237,6 +237,7 @@ def run(
     size="a4",
     paper="grid",
     color="black",
+    style=None,
 ):
     def progress(label):
         jobs[key] = {
@@ -258,6 +259,8 @@ def run(
         progress("Готовлю следующие страницы")
 
     try:
+        if style:
+            context = False
         refs, examples = [], []
         query = task
         if (
@@ -277,7 +280,9 @@ def run(
                 )[:1600]
             )
         prefs = {}
-        if fragment is not None:
+        if style:
+            refs = styles.load(style)
+        elif fragment is not None:
             progress("Восстанавливаю движения пера")
             refs = pen.fragment(fragment)
             context = False
@@ -309,11 +314,14 @@ def run(
         seed = secrets.randbelow(2**30)
         extra = {}
         if stroke:
-            refs = pen.select(refs)
+            if not style:
+                refs = pen.select(refs)
             pages, warnings, extra = pen.generate(
                 solution, refs, progress, seed, attempts, on_page=publish
             )
             extra["fragment"] = fragment is not None
+            if style:
+                extra["style"] = style
         elif outlines:
             solution = lettering.normalize(solution)
             pages, extra = lettering.generate(solution, vocabulary, seed)
@@ -333,7 +341,11 @@ def run(
             matches=prefs.get("matches", 0),
             method=prefs.get("method", "") if mode == "task" and not ai else "",
             context=bool(
-                personal and fragment is None and mode == "task" and (not ai or context)
+                personal
+                and not style
+                and fragment is None
+                and mode == "task"
+                and (not ai or context)
             ),
             sources=[r["id"] for r in prefs.get("examples", [])],
         )
@@ -361,13 +373,23 @@ def submit(
     context: bool = Form(False),
     outlines: bool = Form(False),
     stroke: bool = Form(False),
+    style: Literal["georg"] | None = Form(None),
     fragment: bytes | None = File(None),
-    attempts: int = Form(2),
+    attempts: int | None = Form(None),
     size: Literal["a4", "a5", "letter", "auto"] = Form("a4"),
-    paper: Literal["grid", "lined", "plain"] = Form("grid"),
+    paper: Literal["grid", "lined", "plain"] | None = Form(None),
     color: Literal["blue", "black", "purple", "green"] = Form("black"),
     image: bytes | None = File(None),
 ):
+    if attempts is None:
+        attempts = 6 if style else 2
+    if paper is None:
+        paper = "plain" if style else "grid"
+    if style:
+        if fragment is not None or outlines:
+            raise ValueError("Выберите один источник почерка.")
+        personal = stroke = True
+        context = False
     if fragment is not None:
         if not fragment or len(fragment) > 16_000_000:
             raise ValueError("Нужен образец до 16 МБ.")
@@ -408,6 +430,7 @@ def submit(
         size,
         paper,
         color,
+        style,
     )
     return {"id": key}
 

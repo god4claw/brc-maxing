@@ -40,6 +40,14 @@ try {
     .getByRole("img", { name: "Рукописная страница" })
     .screenshot();
   await button("Свой текст").click();
+  await button("Классический").click();
+  await button("georg").click();
+  assert.equal(await page.getByLabel("Вариантов на фразу").inputValue(), "6");
+  assert.equal(
+    await button("Чёрная ручка").getAttribute("aria-pressed"),
+    "true",
+  );
+  await button("georg").waitFor();
   await button("Чёрная ручка").click();
   await button("Синяя ручка").click();
   const large = "Строка для проверки длины.\n".repeat(240) + "Конец работы";

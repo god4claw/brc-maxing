@@ -65,6 +65,7 @@ type Work = Sample & {
     repaired?: number;
     proof_rows?: { line: number; page: number; start: number; end: number }[];
     fragment?: boolean;
+    style?: "georg";
     references?: number;
     ink?: string;
     paper?: string;
@@ -467,9 +468,11 @@ function App() {
   const [attempts, setAttempts] = useState(2);
   const [stroke, setStroke] = useState(false);
   const [fragment, setFragment] = useState<File>();
+  const [georg, setGeorg] = useState(false);
   const [single, setSingle] = useState(false);
   function resetReference() {
     setSingle(false);
+    setGeorg(false);
     setFragment(undefined);
     setStroke(false);
   }
@@ -495,7 +498,7 @@ function App() {
   async function refresh() {
     const data: Info = await request("state");
     setInfo(data);
-    if (!data.summary.lines && !single) setPersonal(false);
+    if (!data.summary.lines && !single && !georg) setPersonal(false);
     if (!data.vocabulary) setOutlines(false);
     return data;
   }
@@ -523,6 +526,7 @@ function App() {
         setStroke(!!data.stroke && !!data.summary.lines);
         setOutlines(false);
         setSingle(false);
+        setGeorg(false);
         setFragment(undefined);
         const id = new URLSearchParams(location.search).get("work");
         if (id && data.works.some((w: Sample) => w.id === id)) {
@@ -533,9 +537,13 @@ function App() {
               setMode("solution");
               setTask(w.task);
               setPersonal(
-                !!w.personal && (!!data.samples.length || !!w.report?.fragment),
+                !!w.personal &&
+                  (!!data.samples.length ||
+                    !!w.report?.fragment ||
+                    !!w.report?.style),
               );
               setSingle(!!w.report?.fragment);
+              setGeorg(w.report?.style === "georg");
               setStroke(
                 !!w.report?.engine?.startsWith("stroke-") && !!data.stroke,
               );
@@ -594,6 +602,7 @@ function App() {
         setStroke(!!data.stroke && !!data.summary.lines);
         setOutlines(false);
         setSingle(false);
+        setGeorg(false);
         setFragment(undefined);
         if (data.samples.length) {
           setPaper(data.summary.paper);
@@ -698,9 +707,10 @@ function App() {
       body.set("outlines", String(personal && outlines));
       body.set("attempts", String(attempts));
       body.set("stroke", String(personal && stroke));
+      if (georg) body.set("style", "georg");
       if (single && fragment) body.set("fragment", fragment);
       body.set("ai", String(ai));
-      body.set("context", String(!single && context));
+      body.set("context", String(!single && !georg && context));
       if (photo && mode === "task") body.set("image", photo);
       const { id } = await request("jobs", body);
       let shown = 0;
@@ -764,9 +774,13 @@ function App() {
       setPhoto(undefined);
       setMode("solution");
       setPersonal(
-        !!work.personal && (!!info?.samples.length || !!work.report?.fragment),
+        !!work.personal &&
+          (!!info?.samples.length ||
+            !!work.report?.fragment ||
+            !!work.report?.style),
       );
       setSingle(!!work.report?.fragment);
+      setGeorg(work.report?.style === "georg");
       setFragment(undefined);
       setStroke(!!work.report?.engine?.startsWith("stroke-") && !!info?.stroke);
       setAttempts(work.report?.attempts ?? 2);
@@ -1032,15 +1046,17 @@ function App() {
                 <div className="flex">
                   <Signature />
                   <span>
-                    {single
-                      ? "По фрагменту"
-                      : personal && stroke
-                        ? "Штрихи из архива"
-                        : personal
-                          ? outlines
-                            ? "Из моих записей"
-                            : "Мой почерк"
-                          : "Классический"}
+                    {georg
+                      ? "georg"
+                      : single
+                        ? "По фрагменту"
+                        : personal && stroke
+                          ? "Штрихи из архива"
+                          : personal
+                            ? outlines
+                              ? "Из моих записей"
+                              : "Мой почерк"
+                            : "Классический"}
                   </span>
                 </div>
                 <ChevronDown />
@@ -1066,6 +1082,7 @@ function App() {
                           return;
                         }
                         setFragment(f);
+                        setGeorg(false);
                         setSingle(true);
                         setPersonal(true);
                         setStroke(true);
@@ -1146,8 +1163,9 @@ function App() {
             {doc.report?.engine?.startsWith("stroke-") ? (
               <p className="used">
                 Модель штрихов ·{" "}
-                {doc.report.fragment ? "отдельный образец" : "архив"} · строк
-                для образца {doc.report.references}
+                {doc.report.style ??
+                  (doc.report.fragment ? "отдельный образец" : "архив")}{" "}
+                · строк для образца {doc.report.references}
               </p>
             ) : doc.report?.format === "outlines" ? (
               <button className="used" onClick={() => change("profile")}>
@@ -1462,6 +1480,28 @@ function App() {
                   <button
                     className="style row"
                     onClick={() => {
+                      resetReference();
+                      setGeorg(true);
+                      setStroke(true);
+                      setPersonal(true);
+                      setOutlines(false);
+                      setContext(false);
+                      setPaper("plain");
+                      setInk("black");
+                      setAttempts(6);
+                      change(null);
+                    }}
+                  >
+                    <span>georg</span>
+                    {georg ? <Check /> : <PenLine />}
+                  </button>
+                  <p>
+                    Тонкая чёрная ручка и чистый лист. Для этого почерка не
+                    нужны фото или архив. Цвет и бумагу можно поменять.
+                  </p>
+                  <button
+                    className="style row"
+                    onClick={() => {
                       if (!info.samples.length) return change("profile");
                       resetReference();
                       setStroke(true);
@@ -1471,7 +1511,11 @@ function App() {
                     }}
                   >
                     <span>Штрихи из архива</span>
-                    {personal && stroke && !single ? <Check /> : <Signature />}
+                    {personal && stroke && !single && !georg ? (
+                      <Check />
+                    ) : (
+                      <Signature />
+                    )}
                   </button>
                   <p>
                     Модель пишет связные фразы. Для отдельного почерка выберите
@@ -1576,7 +1620,7 @@ function App() {
               <label className="option">
                 <input
                   type="checkbox"
-                  disabled={!ai || !personal || single || !!busy}
+                  disabled={!ai || !personal || single || georg || !!busy}
                   checked={context}
                   onChange={(e) => setContext(e.target.checked)}
                 />

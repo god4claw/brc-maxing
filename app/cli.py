@@ -5,7 +5,7 @@ import json
 import sys
 import secrets
 from pathlib import Path
-from . import archive, profile, ink, solver, lettering, pen
+from . import archive, profile, ink, solver, lettering, pen, styles
 from .main import db, save_work
 from uuid import uuid4
 from .document import pdf, INKS
@@ -92,10 +92,15 @@ def cli():
         "--attempts",
         type=int,
         choices=[2, 4, 6],
-        default=2,
-        help="Variants per phrase in stroke mode",
+        default=None,
+        help="Variants per phrase in stroke mode, 6 for georg and 2 otherwise",
     )
     style = render.add_mutually_exclusive_group()
+    style.add_argument(
+        "--style",
+        choices=styles.MODELS,
+        help="Use a bundled handwriting adapter without the archive",
+    )
     style.add_argument("--outlines", action="store_true")
     style.add_argument("--stroke", action="store_true")
     style.add_argument(
@@ -126,6 +131,7 @@ def cli():
             output=str(args.output.resolve()), work_id=args.id, preview=args.preview
         )
     if args.action == "render":
+        args.attempts = args.attempts or (6 if args.style else 2)
         preview = args.output.with_suffix(".preview.pdf")
         alternate = None
         files = [args.output]
@@ -188,7 +194,11 @@ def cli():
             for key, notes in bundle.items():
                 archive.annotate(c, key, archive.Notes.model_validate(notes), "codex")
             return {"updated": len(bundle)}
-        pages = [] if getattr(args, "fragment", None) else archive.list_pages(c)
+        pages = (
+            []
+            if getattr(args, "fragment", None) or getattr(args, "style", None)
+            else archive.list_pages(c)
+        )
         if args.action == "list":
             return pages
         if args.action == "match":
@@ -211,8 +221,8 @@ def cli():
     seed = secrets.randbelow(2**30) if args.seed is None else args.seed
     extra = {}
     preview_count = 0
-    color = args.ink or ("black" if args.fragment else pref["ink"])
-    paper = args.paper or pref["paper"]
+    color = args.ink or ("black" if args.fragment or args.style else pref["ink"])
+    paper = args.paper or ("plain" if args.style else pref["paper"])
 
     def write_pdfs(sheets, contours, partial):
         targets = [(preview if partial else args.output, color)]
@@ -237,14 +247,20 @@ def cli():
         write_pdfs(selected, contours, True)
         preview_count = len(selected)
 
-    if args.fragment or args.stroke:
-        refs = pen.select(
-            pen.fragment(args.fragment.read_bytes()) if args.fragment else refs
+    if args.fragment or args.stroke or args.style:
+        refs = (
+            styles.load(args.style)
+            if args.style
+            else pen.select(
+                pen.fragment(args.fragment.read_bytes()) if args.fragment else refs
+            )
         )
         result, warnings, extra = pen.generate(
             solution, refs, log, seed, args.attempts, on_page=write_preview
         )
         extra["fragment"] = bool(args.fragment)
+        if args.style:
+            extra["style"] = args.style
     elif args.outlines:
         solution = lettering.normalize(solution)
         result, extra = lettering.generate(solution, vocabulary, seed)
@@ -261,14 +277,14 @@ def cli():
             key,
             args.task,
             solution,
-            bool(pages or args.fragment),
+            bool(pages or args.fragment or args.style),
             result,
             warnings,
             dict(
                 **extra,
                 ink=color,
                 size=args.size,
-                paper=args.paper or pref["paper"],
+                paper=paper,
                 seed=seed,
                 lines=pref["lines"],
                 used=len(refs),

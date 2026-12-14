@@ -2,7 +2,7 @@
 
 import re
 import numpy as np
-from . import ink, nib
+from . import ink, nib, styles
 from .nib import outline as outline
 from .transfer import Profile, slant as slant
 
@@ -120,6 +120,15 @@ class Writer:
         self.calls = 0
         self.attempts = attempts
         self.model = ink.pen_model()
+        self.writer = None
+        self.metrics = []
+        if isinstance(refs, styles.Style):
+            self.refs = refs
+            self.spacing = refs.spacing
+            self.profile = refs.profile()
+            self.code = refs.condition(self.model)
+            self.candidates = None
+            return
         self.refs = select(refs)
         self.spacing = spacing(self.refs)
         self.profile = Profile(self.refs)
@@ -138,8 +147,6 @@ class Writer:
         )
         self.code["spread"] = float(np.median([c["spread"] for c in codes]))
         self.candidates = codes
-        self.writer = None
-        self.metrics = []
 
     def _trial(self, text, attempt):
         if not text or self.model.clean(text) != text:
@@ -147,7 +154,8 @@ class Writer:
                 f"Проверьте знаки в строке «{text}». Формулы заключайте в одиночные доллары."
             )
         ref = dict(self.code)
-        ref["keys"] = self.candidates[self.profile.anchor(text)]["keys"]
+        if self.candidates is not None:
+            ref["keys"] = self.candidates[self.profile.anchor(text)]["keys"]
         # A retry cannot shift the random streams of the rest of the document.
         seed = (self.seed + self.calls + attempt * 1000003) % 2**31
         out = self.model.write(
@@ -235,8 +243,15 @@ class Writer:
             from scrawler.formula import X_HEIGHT_EM, FormulaWriter
 
             if self.writer is None:
-                self.writer = FormulaWriter(
-                    ink.networks()[0], self.refs[0][0], self.code["semb"]
+                composer = FormulaWriter
+                if isinstance(self.refs, styles.Style) and self.refs.name == "georg":
+                    from .style_math import GeorgFormula
+
+                    composer = GeorgFormula
+                self.writer = composer(
+                    ink.networks()[0],
+                    [] if isinstance(self.refs, styles.Style) else self.refs[0][0],
+                    self.code["semb"],
                 )
 
             paths, missing = self.writer.compose(text, self.rng)
