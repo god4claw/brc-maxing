@@ -1,6 +1,6 @@
 from io import BytesIO
 from reportlab.lib.colors import HexColor
-from reportlab.lib.pagesizes import A4, letter
+from reportlab.lib.pagesizes import A4, A5, letter
 from reportlab.pdfgen.canvas import Canvas
 from .ink import W, H
 from . import lettering
@@ -8,11 +8,26 @@ from . import lettering
 INKS = {"blue": "#2449ac", "black": "#20242c", "purple": "#6943b8", "green": "#147468"}
 
 
-def pdf(pages, ink="blue", paper="grid", outlines=False):
+SIZES = {"a4": A4, "a5": A5, "letter": letter}
+
+
+def pdf(pages, ink="blue", paper="grid", outlines=False, size="auto"):
+    """Fit the same strokes to the selected sheet, preserving the aspect ratio."""
+    native = letter if outlines else A4
+    target = native if size == "auto" else SIZES[size]
+    scale = min(target[0] / native[0], target[1] / native[1])
     out = BytesIO()
-    canvas = Canvas(out, pagesize=letter if outlines else A4, pageCompression=1)
-    canvas.setTitle("BRC Maxing")
+    canvas = Canvas(out, pagesize=target, pageCompression=1)
+    canvas.setTitle("BRS Maxing")
     for page in pages:
+        canvas.translate(
+            (target[0] - scale * native[0]) / 2, (target[1] - scale * native[1]) / 2
+        )
+        canvas.scale(scale, scale)
+        # Clip ruling lines to the original sheet, including when it has margins.
+        clip = canvas.beginPath()
+        clip.rect(0, 0, *native)
+        canvas.clipPath(clip, stroke=0)
         if outlines:
             canvas.translate(0, letter[1])
             canvas.scale(letter[0] / lettering.W, -letter[1] / lettering.H)

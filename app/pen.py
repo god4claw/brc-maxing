@@ -74,6 +74,37 @@ def chunks(text):
                 yield False, current
 
 
+def word_gaps(points, pen, text):
+    """Only consider empty vertical bands crossed with the nib lifted."""
+    count = len(text.split()) - 1
+    if count < 1:
+        return []
+    x = points[:, 0]
+    widths = np.minimum.accumulate(x[::-1])[::-1][1:] - np.maximum.accumulate(x)[:-1]
+    ids = np.flatnonzero((pen[:-1] > 0.5) & (widths > 0.68) & (widths < 5.5))
+    return [(i + 1, widths[i]) for i in ids[widths[ids].argsort()[-count:]]]
+
+
+def spacing(refs):
+    from write_pages import in_x_heights
+
+    gaps = [g for q, s in refs for _, g in word_gaps(*in_x_heights(q), s)]
+    if len(gaps) < 3:
+        return None
+    return float(np.clip(np.median(gaps), 1.0, 2.85))
+
+
+def space_words(points, pen, text, target):
+    if target is None:
+        return points
+    shifts = np.zeros(len(points))
+    for i, gap in word_gaps(points, pen, text):
+        shifts[i] = np.clip(0.65 * (target - gap), -0.65, 0.95)
+    spaced = points.copy()
+    spaced[:, 0] += shifts.cumsum()
+    return spaced
+
+
 class Writer:
     def __init__(self, refs, seed, attempts=4):
         import torch
@@ -84,6 +115,7 @@ class Writer:
         self.attempts = attempts
         self.model = ink.pen_model()
         self.refs = select(refs)
+        self.spacing = spacing(self.refs)
         self.profile = Profile(self.refs)
         torch.manual_seed(seed)
         codes = [self.model.reference(q, s) for q, s in self.refs]
@@ -142,6 +174,7 @@ class Writer:
             cut = near[np.argmax(seq[near, 0] - 0.008 * np.abs(near - limit))]
             seq = seq[:cut]
         points, pen = in_x_heights(seq)
+        points = space_words(points, pen, original, self.spacing)
         if tiny:
             points *= min(1.05, 1.8 / max(0.1, np.ptp(points[:, 1])))
         return np.split(points, np.flatnonzero(pen[:-1] > 0.5) + 1), err > 0
@@ -203,7 +236,7 @@ def outline(stroke):
     return np.concatenate([a + offset, (a - offset)[::-1]])
 
 
-def generate(text, refs, progress, seed, attempts=2):
+def generate(text, refs, progress, seed, attempts=2, on_page=None):
     safe(text)
     writer = Writer(refs, seed, attempts)
     rng = writer.rng
@@ -217,7 +250,11 @@ def generate(text, refs, progress, seed, attempts=2):
     def finish():
         nonlocal page, baseline, bottom
         if page:
+            if len(pages) >= 10:
+                raise ValueError("Разделите работу на части до 10 листов.")
             pages.append(page)
+            if on_page and len(pages) <= 2:
+                on_page(pages.copy())
         baseline = 36
         bottom = 3
         page = []
@@ -274,7 +311,14 @@ def generate(text, refs, progress, seed, attempts=2):
                     strokes = [p * cap for p in strokes]
                     a *= cap
             width = np.ptp(a[:, 0])
-            gap = (0.19 if word[0] in ".,:;!?" else rng.uniform(1.25, 1.92)) if x else 0
+            gap = 0
+            if x:
+                if word[0] in ".,:;!?":
+                    gap = 0.19
+                else:
+                    gap = rng.uniform(1.25, 1.92)
+                    if writer.spacing is not None:
+                        gap += 0.75 * (writer.spacing - 1.585)
             if x + gap + width > 111 and parts:
                 place(parts, False, raw.startswith("  "))
                 x = 0
@@ -296,6 +340,7 @@ def generate(text, refs, progress, seed, attempts=2):
             engine="stroke-v2",
             attempts=attempts,
             references=len(writer.refs),
+            word_gap=writer.spacing,
             segments=len(writer.metrics),
             joined=sum(int(r["linked"]) for r in writer.metrics),
             reverted=sum(int(r["fallback"]) for r in writer.metrics),

@@ -30,6 +30,8 @@ app.add_middleware(
 )
 worker = ThreadPoolExecutor(max_workers=1)
 jobs = {}
+# Only completed sheets are shared. They are never appended to again.
+previews = {}
 
 
 def db():
@@ -232,9 +234,28 @@ def run(
     stroke=False,
     fragment=None,
     attempts=2,
+    size="a4",
+    paper="grid",
+    color="black",
 ):
     def progress(label):
-        jobs[key] = {"status": "busy", "label": label}
+        jobs[key] = {
+            "status": "busy",
+            "label": label,
+            "ready": len(previews.get(key, {}).get("pages", [])),
+        }
+
+    def publish(pages):
+        previews[key] = dict(
+            id=key,
+            personal=personal,
+            task=task,
+            solution=solution,
+            pages=pages,
+            warnings=[],
+            report={"format": "outlines", "size": size, "ink": color, "paper": paper},
+        )
+        progress("Готовлю следующие страницы")
 
     try:
         refs, examples = [], []
@@ -290,7 +311,7 @@ def run(
         if stroke:
             refs = pen.select(refs)
             pages, warnings, extra = pen.generate(
-                solution, refs, progress, seed, attempts
+                solution, refs, progress, seed, attempts, on_page=publish
             )
             extra["fragment"] = fragment is not None
         elif outlines:
@@ -303,6 +324,9 @@ def run(
             )
         report = dict(
             **extra,
+            size=size,
+            ink=color,
+            paper=paper,
             seed=seed,
             lines=prefs.get("lines", 0),
             used=len(refs),
@@ -324,6 +348,9 @@ def run(
             "label": "Не удалось создать страницу. Проверьте установку модели и запись формул.",
         }
 
+    finally:
+        previews.pop(key, None)
+
 
 @app.post("/api/jobs")
 def submit(
@@ -336,6 +363,9 @@ def submit(
     stroke: bool = Form(False),
     fragment: bytes | None = File(None),
     attempts: int = Form(2),
+    size: Literal["a4", "a5", "letter", "auto"] = Form("a4"),
+    paper: Literal["grid", "lined", "plain"] = Form("grid"),
+    color: Literal["blue", "black", "purple", "green"] = Form("black"),
     image: bytes | None = File(None),
 ):
     if fragment is not None:
@@ -358,7 +388,7 @@ def submit(
     worker.submit(
         run,
         key,
-        task.strip(),
+        task.replace("\r\n", "\n").strip(),
         mode,
         personal,
         data,
@@ -368,6 +398,9 @@ def submit(
         stroke,
         fragment,
         attempts,
+        size,
+        paper,
+        color,
     )
     return {"id": key}
 
@@ -380,7 +413,13 @@ def status(key: str):
 
 
 @app.get("/api/works/{key}")
-def work(key: str):
+def work(key: str, preview: bool = False):
+    if preview:
+        snapshot = previews.get(key)
+        if snapshot is not None:
+            return snapshot
+        ready = work(key)
+        return {**ready, "pages": ready["pages"][:2]}
     if key == "demo":
         return dict(
             id=key,
@@ -405,18 +444,29 @@ def work(key: str):
 
 @app.get("/api/works/{key}/pdf")
 def download(
-    key: str, paper: Literal["grid", "lined", "plain"] = "grid", ink: str | None = None
+    key: str,
+    paper: Literal["grid", "lined", "plain"] | None = None,
+    ink: str | None = None,
+    size: Literal["a4", "a5", "letter", "auto"] | None = None,
+    preview: bool = False,
 ):
-    doc = work(key)
+    doc = work(key, preview)
+    report = doc.get("report", {})
+    size = size or report.get("size", "auto")
+    paper = paper or report.get("paper", "grid")
     outlines = doc.get("report", {}).get("format") == "outlines"
     if ink is None:
-        ink = "black" if outlines else "blue"
+        ink = report.get("ink") or ("black" if outlines else "blue")
     if ink not in INKS:
         raise ValueError("Некорректный цвет")
     return Response(
-        pdf(doc["pages"], ink, paper, outlines),
+        pdf(doc["pages"], ink, paper, outlines, size),
         media_type="application/pdf",
-        headers={"Content-Disposition": 'attachment; filename="brc-maxing.pdf"'},
+        headers={
+            "Content-Disposition": 'attachment; filename="brs-preview.pdf"'
+            if preview
+            else 'attachment; filename="brs-maxing.pdf"'
+        },
     )
 
 

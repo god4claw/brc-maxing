@@ -56,6 +56,7 @@ type Work = Sample & {
   warnings: number[];
   report?: {
     format?: string;
+    size?: string;
     engine?: string;
     attempts?: number;
     joined?: number;
@@ -160,12 +161,18 @@ function Dialog({
 
 function Preview({
   doc,
+  size,
+  partial,
+  pdfHref,
   paper,
   ink,
   busy,
   edit,
 }: {
   doc: Work;
+  size: string;
+  partial: boolean;
+  pdfHref: string;
   paper: string;
   ink: string;
   busy: string;
@@ -186,6 +193,16 @@ function Preview({
     stage.current?.scrollTo(0, 0);
   }, [page]);
   const contours = doc.report?.format === "outlines";
+  const ratio =
+    size === "letter"
+      ? 612 / 792
+      : size === "a5"
+        ? 148 / 210
+        : size === "a4"
+          ? 210 / 297
+          : contours
+            ? 612 / 792
+            : 210 / 297;
   const path = (doc.pages[page] ?? doc.pages[0])
     .map(
       (stroke) => "M" + stroke.join(" L") + (stroke.length === 1 ? "l0 0" : ""),
@@ -244,7 +261,7 @@ function Preview({
           className="sheet"
           style={{
             width: "calc(var(--sheet) * " + zoom / 100 + ")",
-            aspectRatio: contours ? "827/1070" : undefined,
+            aspectRatio: String(ratio),
           }}
         >
           {!contours && (
@@ -305,24 +322,41 @@ function Preview({
           </svg>
         </div>
       </div>
-      <div className="pages flex">
-        <button
-          aria-label="Назад"
-          disabled={!page}
-          onClick={() => setPage(page - 1)}
-        >
-          <ChevronLeft />
-        </button>
-        {page + 1} <span>из</span> {doc.pages.length}
-        <button
-          aria-label="Вперёд"
-          disabled={page === doc.pages.length - 1}
-          onClick={() => setPage(page + 1)}
-        >
-          <ChevronRight />
-        </button>
+      <div className="proof-bar">
+        <div className="pages flex">
+          <button
+            aria-label="Назад"
+            disabled={!page}
+            onClick={() => setPage(page - 1)}
+          >
+            <ChevronLeft />
+          </button>
+          {page + 1} <span>из</span> {doc.pages.length}
+          <button
+            aria-label="Вперёд"
+            disabled={page === doc.pages.length - 1}
+            onClick={() => setPage(page + 1)}
+          >
+            <ChevronRight />
+          </button>
+        </div>
+        {doc.id !== "demo" && (!busy || partial) && (
+          <a className="proof-link" href={pdfHref + "&preview=true"} download>
+            <Download /> Превью PDF · {Math.min(doc.pages.length, 2)} стр.
+          </a>
+        )}
       </div>
-      {busy && (
+      {doc.id !== "demo" && !busy && (
+        <a className="mobile-pdf proof-link" href={pdfHref} download>
+          <Download /> Скачать всю работу · {doc.pages.length} стр.
+        </a>
+      )}
+      {busy && partial && (
+        <div role="status" className="building">
+          <LoaderCircle className="spin" /> {busy}
+        </div>
+      )}
+      {busy && !partial && (
         <div className="loading">
           <LoaderCircle className="spin" />
           {busy}
@@ -338,9 +372,15 @@ function App() {
   const [task, setTask] = useState(""),
     [solution, setSolution] = useState(""),
     [mode, setMode] = useState<Mode>("task");
+  const [size, setSize] = useState(
+    ["a4", "a5", "letter", "auto"].includes(localStorage.pdfSize)
+      ? localStorage.pdfSize
+      : "a4",
+  );
+  const [partial, setPartial] = useState<Work>();
   const [paper, setPaper] = useState(localStorage.paper || "grid"),
     [ink, setInk] = useState(localStorage.ink || "blue");
-  const [attempts,setAttempts] = useState(2);
+  const [attempts, setAttempts] = useState(2);
   const [stroke, setStroke] = useState(false);
   const [fragment, setFragment] = useState<File>();
   const [single, setSingle] = useState(false);
@@ -412,14 +452,17 @@ function App() {
                 !!w.personal && (!!data.samples.length || !!w.report?.fragment),
               );
               setSingle(!!w.report?.fragment);
-              setStroke(!!w.report?.engine?.startsWith("stroke-") && !!data.stroke);
+              setStroke(
+                !!w.report?.engine?.startsWith("stroke-") && !!data.stroke,
+              );
               setAttempts(w.report?.attempts ?? 2);
               setOutlines(
                 !w.report?.engine &&
                   w.report?.format === "outlines" &&
                   !!data.vocabulary,
               );
-              if (w.report?.format === "outlines") {
+              setSize(w.report?.size ?? "auto");
+              if (w.report?.size || w.report?.format === "outlines") {
                 setInk(w.report.ink ?? "black");
                 setPaper(w.report.paper ?? "grid");
               }
@@ -545,24 +588,38 @@ function App() {
   }
   async function generate() {
     setError("");
+    setPartial(undefined);
     setBusy("Готовлю задание");
     try {
       const body = new FormData();
       body.set("task", text);
+      body.set("size", size);
+      body.set("paper", paper);
+      body.set("color", ink);
       body.set("mode", mode);
       body.set("personal", String(personal));
       body.set("outlines", String(personal && outlines));
-      body.set("attempts",String(attempts));
+      body.set("attempts", String(attempts));
       body.set("stroke", String(personal && stroke));
       if (single && fragment) body.set("fragment", fragment);
       body.set("ai", String(ai));
       body.set("context", String(!single && context));
       if (photo && mode === "task") body.set("image", photo);
       const { id } = await request("jobs", body);
+      let shown = 0;
       while (true) {
         const state = await request("jobs/" + id);
         if (state.status === "error") throw Error(state.label);
         if (state.status === "done") break;
+        if (state.ready > shown) {
+          const sample = await request("works/" + id + "?preview=true");
+          setPartial(sample);
+          if (!shown)
+            document
+              .getElementById("preview")
+              ?.scrollIntoView({ behavior: "smooth" });
+          shown = sample.pages.length;
+        }
         setBusy(state.label);
         await sleep(1100);
       }
@@ -577,6 +634,7 @@ function App() {
     } catch (e) {
       fail(e);
     } finally {
+      setPartial(undefined);
       setBusy("");
     }
   }
@@ -620,7 +678,8 @@ function App() {
           work.report?.format === "outlines" &&
           !!info?.vocabulary,
       );
-      if (work.report?.format === "outlines") {
+      setSize(work.report?.size ?? "auto");
+      if (work.report?.size || work.report?.format === "outlines") {
         setInk(work.report.ink ?? "black");
         setPaper(work.report.paper ?? "grid");
       }
@@ -651,6 +710,12 @@ function App() {
         {message || <LoaderCircle className="spin" />}
       </div>
     );
+  const displayed = partial ?? doc;
+  const pdfHref =
+    "/api/works/" +
+    displayed.id +
+    "/pdf?" +
+    new URLSearchParams({ paper, ink, size });
   const hasPhoto = photo && mode === "task";
   const title = {
     history: "Мои работы",
@@ -664,7 +729,7 @@ function App() {
       <header>
         <div className="logo">
           <img src="/pen.svg" width="37" height="37" alt="" />
-          BRC Maxing
+          BRS Maxing
         </div>
         <nav>
           <button
@@ -697,15 +762,20 @@ function App() {
           <a
             className="download"
             aria-disabled={!!busy}
-            href={
+            href={busy ? undefined : pdfHref}
+            title={
               busy
-                ? undefined
-                : "/api/works/" + doc.id + "/pdf?paper=" + paper + "&ink=" + ink
+                ? "Полный PDF будет доступен после генерации"
+                : "Скачать все страницы"
             }
             download
           >
             <Download />
-            Скачать PDF
+            {busy
+              ? "Готовим PDF"
+              : doc.pages.length > 2
+                ? "Весь PDF · " + doc.pages.length + " стр."
+                : "Скачать PDF"}
           </a>
         </div>
       </header>
@@ -904,14 +974,36 @@ function App() {
                   : "Загрузите строку из нескольких слов для новой генерации."}
               </p>
             )}
-            {personal && stroke && <div className="variants">
-              <label htmlFor="attempts">Вариантов на фразу</label>
-              <select id="attempts" value={attempts} onChange={(e)=>setAttempts(Number(e.target.value))}>
-                <option value="2">2 · Быстрее</option>
-                <option value="4">4 · Обычный отбор</option>
-                <option value="6">6 · Больше выбор</option>
+            {personal && stroke && (
+              <div className="variants">
+                <label htmlFor="attempts">Вариантов на фразу</label>
+                <select
+                  id="attempts"
+                  value={attempts}
+                  onChange={(e) => setAttempts(Number(e.target.value))}
+                >
+                  <option value="2">2 · Быстрее</option>
+                  <option value="4">4 · Обычный отбор</option>
+                  <option value="6">6 · Больше выбор</option>
+                </select>
+              </div>
+            )}
+            <div className="size-row row">
+              <label htmlFor="sheet-size">Формат PDF</label>
+              <select
+                id="sheet-size"
+                value={size}
+                onChange={(e) => {
+                  setSize(e.target.value);
+                  localStorage.pdfSize = e.target.value;
+                }}
+              >
+                <option value="a4">A4 · 210 × 297 мм</option>
+                <option value="a5">A5 · 148 × 210 мм</option>
+                <option value="letter">Letter · 216 × 279 мм</option>
+                <option value="auto">Исходный</option>
               </select>
-            </div>}
+            </div>
             <label>Бумага</label>
             <div className="papers">
               {papers.map(([id, label]) => (
@@ -1001,13 +1093,17 @@ function App() {
               : ai
                 ? info.model
                 : "Локально · уравнения с x"}
-            {" · " + (info.device === "mps" ? "Metal" : info.device.toUpperCase())}
+            {" · " +
+              (info.device === "mps" ? "Metal" : info.device.toUpperCase())}
             <ChevronDown />
           </button>
         </aside>
         <Preview
-          key={doc.id}
-          doc={doc}
+          key={displayed.id}
+          doc={displayed}
+          size={size}
+          partial={!!partial}
+          pdfHref={pdfHref}
           paper={paper}
           ink={info.inks[ink]}
           busy={busy}
@@ -1238,7 +1334,9 @@ function App() {
                   </button>
                   <p>
                     Модель пишет связные фразы. Для отдельного почерка выберите
-                    «Взять почерк с фото» в редакторе и добавьте одну или несколько строк одного автора без формул. Для более точного отбора выберите 6 вариантов на фразу.
+                    «Взять почерк с фото» в редакторе и добавьте одну или
+                    несколько строк одного автора без формул. Для более точного
+                    отбора выберите 6 вариантов на фразу.
                   </p>
                 </>
               )}
@@ -1298,7 +1396,13 @@ function App() {
           {modal === "settings" && (
             <>
               <p>
-                Генерация работает на {info.device === "mps" ? "Apple Metal (MPS)" : info.device.toUpperCase()}. Для смены устройства перезапустите приложение с параметром <code>--device cpu</code>, <code>cuda</code> или <code>mps</code>. На вкладке «Свой текст» решатель отключён.
+                Генерация работает на{" "}
+                {info.device === "mps"
+                  ? "Apple Metal (MPS)"
+                  : info.device.toUpperCase()}
+                . Для смены устройства перезапустите приложение с параметром{" "}
+                <code>--device cpu</code>, <code>cuda</code> или{" "}
+                <code>mps</code>. На вкладке «Свой текст» решатель отключён.
               </p>
               <p>
                 Локальный режим решает линейные и квадратные уравнения с целыми
@@ -1346,6 +1450,12 @@ function App() {
           )}
           {modal === "help" && (
             <>
+              <p>
+                Пока идёт запись по образцу, первые два готовых листа можно
+                открыть и скачать как превью. В конце нажмите кнопку загрузки
+                вверху, чтобы получить всю работу. Формат PDF, бумагу и чернила
+                можно поменять без новой генерации.
+              </p>
               <p>
                 1. В «Мой почерк» добавьте прошлые работы или оставьте
                 классический образец.

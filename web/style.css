@@ -987,20 +987,111 @@ dialog:has(.drop) {
   height: 17px;
 }
 .variants {
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  flex-wrap:wrap;
-  gap:6px;
-  margin:0 0 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 16px;
 }
-.variants label { margin:0; font-size:13px }
+.variants label {
+  margin: 0;
+  font-size: 13px;
+}
 .variants select {
   color: #333c56;
   background: #f5f6fa;
-  padding:7px;
-  border:1px solid var(--line);
-  border-radius:8px;
-  font:inherit;
-  font-size:13px
+  padding: 7px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 13px;
+}
+.sheet > svg {
+  height: 100%;
+  overflow: hidden;
+}
+.size-row {
+  margin: 0 0 15px;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.size-row label {
+  margin: 0;
+}
+.size-row select {
+  font: inherit;
+  font-size: 13px;
+  color: #363f5a;
+  border: 1px solid var(--line);
+  padding: 7px;
+  border-radius: 8px;
+  background: white;
+}
+.proof-bar,
+.building,
+.proof-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.proof-bar {
+  margin: 4px 12px 12px;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.proof-bar .pages {
+  margin: 0;
+}
+.proof-link {
+  font-size: 12px;
+  font-weight: 650;
+  gap: 6px;
+  color: #314ac6;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  text-decoration: none;
+}
+.proof-link:hover {
+  background: #f1f3ff;
+}
+.proof-link svg.lucide,
+.building svg.lucide {
+  width: 15px;
+  height: 15px;
+}
+.building {
+  padding: 0 12px 14px;
+  font-size: 13px;
+  color: #414766;
+  font-weight: 650;
+}
+@media (max-width: 405px) {
+  .proof-link {
+    font-size: 11px;
+    padding: 8px;
+  }
+  .proof-bar {
+    margin-inline: 2px;
+  }
+  .download {
+    font-size: 12px;
+    padding: 0 8px;
+  }
+}
+.mobile-pdf.proof-link {
+  display: none;
+}
+@media (max-width: 860px) {
+  .mobile-pdf.proof-link {
+    display: flex;
+    margin: 0 16px 12px;
+    background: #3859ea;
+    color: #fff;
+    font-size: 13px;
+    padding: 11px;
+  }
 }

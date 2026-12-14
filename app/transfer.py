@@ -96,7 +96,7 @@ class Profile:
 
         return max(range(len(self.words)), key=score)
 
-    def transfer(self, q, f):
+    def transfer(self, q, f, motion=True):
         if self.target is None or f is None:
             return q
         # A soft fit keeps short words from inheriting the statistics of a full sentence.
@@ -110,6 +110,16 @@ class Profile:
             )
         )
         tilt = trust * np.clip(0.86 * (self.target[0] - f[0]), -0.26, 0.26)
+        if motion:
+            width = np.exp(
+                trust
+                * np.clip(
+                    0.9 * (self.target[1] - f[1]) + 0.55 * (self.target[4] - f[4]),
+                    -0.21,
+                    0.21,
+                )
+            )
+            tilt = trust * np.clip(self.target[0] - f[0], -0.39, 0.39)
         out = q.copy()
         out[:, 0] = width * q[:, 0] + ((width - 1) * f[0] - tilt) * q[:, 1]
         # Smooth/sharpen inside continuous strokes only. The endpoints stay fixed.
@@ -120,13 +130,14 @@ class Profile:
         out[1:, :2] = np.diff(xy, axis=0)
         return out
 
-    def choose(self, model, ref, out, text):
+    def choose(self, model, ref, out, text, rule="motion"):
         """Keep all raw candidates. Compare corrected variants after OCR and re-embedding."""
         from scrawler.site_model import _edit_rate
 
+        motion = rule == "motion"
         candidates = out["lines"]
         fs = [features(q) for q in candidates]
-        adjusted = [self.transfer(q, f) for q, f in zip(candidates, fs)]
+        adjusted = [self.transfer(q, f, motion) for q, f in zip(candidates, fs)]
         from .joins import propose
 
         linked = [
@@ -141,14 +152,14 @@ class Profile:
         best_error = min(errors)
 
         def score(i):
-            if i < n:
-                cos = float(out["cos"][i])
-                f = fs[i]
-            else:
-                q = adjusted[i - n]
-                cos = float(model._embed(q) @ ref["embedding"])
-                f = features(q)
-            return cos - 0.055 * self.distance(f)
+            q = candidates[i] if i < n else adjusted[i - n]
+            f = fs[i] if i < n else features(q)
+            cos = (
+                float(out["cos"][i])
+                if i < n
+                else float(model._embed(q) @ ref["embedding"])
+            )
+            return cos - (0.19 if motion else 0.055) * self.distance(f)
 
         k = max(
             (i for i, err in enumerate(errors) if err <= best_error + 0.0001), key=score

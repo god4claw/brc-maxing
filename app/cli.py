@@ -42,6 +42,23 @@ def cli():
     )
     render.add_argument("--paper", choices=["grid", "plain", "lined"])
     render.add_argument("--ink", choices=INKS)
+    render.add_argument("--size", choices=["a4", "a5", "letter", "auto"], default="a4")
+    render.add_argument(
+        "--preview-pages",
+        type=int,
+        choices=[0, 1, 2],
+        default=2,
+        help="Also write the first sheets to NAME.preview.pdf",
+    )
+    export = subs.add_parser(
+        "export", help="Re-export a saved work without running generation"
+    )
+    export.add_argument("id")
+    export.add_argument("output", type=Path)
+    export.add_argument("--paper", choices=["grid", "lined", "plain"])
+    export.add_argument("--ink", choices=INKS)
+    export.add_argument("--size", choices=["a4", "a5", "letter", "auto"])
+    export.add_argument("--preview", action="store_true")
     render.add_argument("--seed", type=int)
     render.add_argument(
         "--attempts",
@@ -65,7 +82,23 @@ def cli():
     learn.add_argument("boxes", type=Path)
     subs.add_parser("vocabulary")
     args = parser.parse_args()
+    if args.action == "export":
+        from .main import download
+        from fastapi import HTTPException
+
+        try:
+            response = download(args.id, args.paper, args.ink, args.size, args.preview)
+        except HTTPException as e:
+            raise ValueError(str(e.detail)) from e
+        with args.output.open("xb") as file:
+            file.write(response.body)
+        return dict(
+            output=str(args.output.resolve()), work_id=args.id, preview=args.preview
+        )
     if args.action == "render":
+        preview = args.output.with_suffix(".preview.pdf")
+        if args.preview_pages and preview.exists():
+            raise ValueError(f"Файл {preview} уже существует. Выберите новое имя.")
         if args.text or args.literal is not None:
             args.task = args.task or "Свой текст"
         elif not args.task:
@@ -127,11 +160,32 @@ def cli():
     )
     seed = secrets.randbelow(2**30) if args.seed is None else args.seed
     extra = {}
+    preview_count = 0
+    color = args.ink or ("black" if args.fragment else pref["ink"])
+    paper = args.paper or pref["paper"]
+
+    def write_preview(sheets, contours=True, complete=False):
+        nonlocal preview_count
+        if (
+            not args.preview_pages
+            or preview_count
+            or (len(sheets) < args.preview_pages and not complete)
+        ):
+            return
+        selected = sheets[: args.preview_pages]
+        data = pdf(selected, color, paper, contours, args.size)
+        with preview.open("xb") as output:
+            output.write(data)
+        preview_count = len(selected)
+        log("Превью · " + str(preview.resolve()))
+
     if args.fragment or args.stroke:
         refs = pen.select(
             pen.fragment(args.fragment.read_bytes()) if args.fragment else refs
         )
-        result, warnings, extra = pen.generate(solution, refs, log, seed, args.attempts)
+        result, warnings, extra = pen.generate(
+            solution, refs, log, seed, args.attempts, on_page=write_preview
+        )
         extra["fragment"] = bool(args.fragment)
     elif args.outlines:
         solution = lettering.normalize(solution)
@@ -139,15 +193,11 @@ def cli():
         warnings = []
     else:
         result, warnings = ink.generate(solution, refs, log, seed, pref["layout"])
+    contours = extra.get("format") == "outlines"
+    write_preview(result, contours, complete=True)
+    data = pdf(result, color, paper, contours, args.size)
     with args.output.open("xb") as file:
-        file.write(
-            pdf(
-                result,
-                args.ink or ("black" if args.fragment else pref["ink"]),
-                args.paper or pref["paper"],
-                extra.get("format") == "outlines",
-            )
-        )
+        file.write(data)
     key = None
     if args.save:
         key = uuid4().hex
@@ -160,7 +210,8 @@ def cli():
             warnings,
             dict(
                 **extra,
-                ink=args.ink or ("black" if args.fragment else pref["ink"]),
+                ink=color,
+                size=args.size,
                 paper=args.paper or pref["paper"],
                 seed=seed,
                 lines=pref["lines"],
@@ -174,6 +225,9 @@ def cli():
     return dict(
         output=str(args.output.resolve()),
         work_id=key,
+        preview=str(preview.resolve()) if preview_count else None,
+        preview_pages=preview_count,
+        size=args.size,
         **extra,
         pages=len(result),
         seed=seed,

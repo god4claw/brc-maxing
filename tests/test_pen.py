@@ -76,6 +76,7 @@ class PenTests(TestCase):
 
     def test_composition(self):
         with patch.object(pen, "Writer") as cls:
+            cls.return_value.spacing = None
             writer = cls.return_value
             writer.refs = []
             writer.metrics = []
