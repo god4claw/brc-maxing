@@ -187,8 +187,15 @@ class Profile:
         n = len(candidates)
         best_error = min(errors)
 
-        def score(i):
-            q = candidates[i] if i < n else adjusted[i - n]
+        from .legibility import defects, retime
+        from write_pages import in_x_heights
+
+        pool = candidates + adjusted
+        finalists = [i for i, err in enumerate(errors) if err <= best_error + 0.0001]
+        readings = model._read([retime(pool[i]) for i in finalists])
+
+        def score(i, reading):
+            q = pool[i]
             f = fs[i] if i < n else features(q)
             cos = (
                 float(out["cos"][i])
@@ -198,9 +205,9 @@ class Profile:
             fit = cos - (0.19 if motion else 0.055) * self.distance(f)
             if rule == "directions":
                 fit -= 0.48 * self.direction_distance(q)
-            return fit
+            noise = defects(*in_x_heights(q), text)
+            misread = _edit_rate(ids, reading) * len(ids)
+            return fit - 0.21 * noise - 0.11 * misread - 0.035 * (i >= 2 * n)
 
-        k = max(
-            (i for i, err in enumerate(errors) if err <= best_error + 0.0001), key=score
-        )
+        k, _ = max(zip(finalists, readings), key=lambda pair: score(*pair))
         return (candidates + adjusted)[k], float(errors[k]), k < n, k >= 2 * n

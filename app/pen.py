@@ -2,7 +2,7 @@
 
 import re
 import numpy as np
-from . import ink, nib, styles, formulas
+from . import ink, nib, styles, formulas, legibility
 from .nib import outline as outline
 from .transfer import Profile, slant as slant
 
@@ -171,6 +171,7 @@ class Writer:
                 f"Проверьте знаки в строке «{text}». Формулы заключайте в одиночные доллары."
             )
         ref = dict(self.code)
+        legibility.limit_spread(self.model, ref, text)
         if self.candidates is not None:
             ref["keys"] = self.candidates[self.profile.anchor(text)]["keys"]
         # A retry cannot shift the random streams of the rest of the document.
@@ -237,23 +238,26 @@ class Writer:
                 cut = near[np.argmax(seq[near, 0] - 0.008 * np.abs(near - limit))]
                 seq = seq[:cut]
             points, pen, error, total = self._proof(seq, text)
-            score = (error, total, metric["error"])
+            noise = legibility.defects(points, pen, text)
+            score = (error, total, noise, metric["error"])
             if best is None or score < best[0]:
                 best = (score, points, pen, metric, attempt)
-            if not error:
+            if not error and noise < 1:
                 break
         if best is None:
             raise ValueError(f"Объедините «{text}» с соседним словом.")
         score, points, pen, metric, chosen = best
+        suspect = score[0] > 0 or score[2] >= 1
         metric.update(
             retries=attempt,
-            repaired=bool(chosen and not score[0]),
+            repaired=bool(chosen and not suspect),
             checked_error=score[0],
         )
         self.metrics.append(metric)
         if tiny:
-            points *= min(1.05, 1.8 / max(0.1, np.ptp(points[:, 1])))
-        return np.split(points, np.flatnonzero(pen[:-1] > 0.5) + 1), score[0] > 0
+            cap = 2.5 if any(c.isupper() or c in "бвдруфцщ" for c in text) else 1.8
+            points *= min(1.05, cap / max(0.1, np.ptp(points[:, 1])))
+        return np.split(points, np.flatnonzero(pen[:-1] > 0.5) + 1), suspect
 
     def part(self, math, text):
         if math:
@@ -284,6 +288,39 @@ class Writer:
             return [np.asarray(p) / X_HEIGHT_EM for p in paths], False
         if text in {".", ",", ":", ";", "!", "?"}:
             return self.part(True, text)
+        heading = re.fullmatch(r"(Задача\s*)?№\s*(\d+)(\.?)", text)
+        if heading:
+            title, digits, dot = heading.groups()
+            paths, warn = self.prose(title.strip()) if title else ([], False)
+            x = max((a[:, 0].max() for a in paths), default=-1.25) + 1.25
+            # Write the numero sign independently of the word model, which
+            # regularly reads its own tilde as №.
+            theta = np.linspace(0, 2 * np.pi, 20)
+            sign = [
+                np.array(
+                    [
+                        [0, 0],
+                        [0.04, -0.78],
+                        [0.01, -1.55],
+                        [0.23, -1.19],
+                        [0.71, -0.51],
+                        [1, -0.04],
+                        [1.04, -0.65],
+                        [1.02, -1.64],
+                    ]
+                ),
+                np.stack(
+                    [1.51 + 0.26 * np.cos(theta), -1.10 + 0.30 * np.sin(theta)], 1
+                ),
+                np.array([[1.25, -0.53], [1.79, -0.56]]),
+            ]
+            paths.extend(p + [x, 0] for p in sign)
+            number, _ = self.part(True, digits)
+            offset = x + 2.25 - min(p[:, 0].min() for p in number)
+            paths.extend(p + [offset, 0] for p in number)
+            if dot:
+                paths.append(np.array([[max(p[:, 0].max() for p in paths) + 0.28, 0]]))
+            return paths, warn
         try:
             return self.prose(text)
         except ValueError as exc:
@@ -434,15 +471,21 @@ def generate(text, refs, progress, seed, attempts=2, on_page=None):
                     a *= cap
             width = np.ptp(a[:, 0])
             gap = 0
+            attached = not math and bool(re.match(r"^-[а-яёА-ЯЁ]", word))
             if x:
-                if word[0] in ".,:;!?":
+                if word[0] in ".,:;!?" or attached:
                     gap = 0.19
                 else:
                     gap = rng.uniform(1.25, 1.92)
                     if writer.spacing is not None:
                         gap += 0.75 * (writer.spacing - 1.585)
             # Keep punctuation attached and avoid squeezing whole lines into dense ink.
-            if x + gap + width > 96 and parts and word[0] not in ".,:;!?":
+            if (
+                x + gap + width > 96
+                and parts
+                and not attached
+                and word[0] not in ".,:;!?"
+            ):
                 place(parts, False, raw.startswith("  "))
                 x = 0
                 gap = 0

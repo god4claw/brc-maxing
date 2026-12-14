@@ -79,3 +79,15 @@ $\frac{1}{2}$"""
         ):
             writer.compose(next(iter(writer.boxes)), np.random.default_rng(0))
         self.assertEqual(repr(writer.boxes), original)
+
+    def test_loop_is_local_to_formulas_with_variable_l(self):
+        writer = object.__new__(GeorgFormula)
+        rng = np.random.default_rng(42)
+        with patch(
+            "scrawler.formula.FormulaWriter._compose_layout",
+            side_effect=lambda *args: writer._loop_l,
+        ):
+            self.assertTrue(writer._compose_layout([{"c": "1D459"}], rng))
+            self.assertFalse(writer._loop_l)
+            self.assertFalse(writer._compose_layout([{"c": "6C"}, {"c": "6E"}], rng))
+            self.assertTrue(writer._compose_layout([{"c": "2113"}], rng))

@@ -181,8 +181,9 @@ function Proof({
     <div className="proof-list">
       <p>
         Проверено текстовых фрагментов — {doc.report?.segments}. Повторных
-        попыток — {doc.report?.retries}. После повторной записи совпали с
-        исходником — {doc.report?.repaired}. Формулы и индексы сверьте вручную.
+        попыток — {doc.report?.retries}. После повторной записи прошли проверку
+        — {doc.report?.repaired}. Сверьте начало и конец слов, отдельные штрихи,
+        формулы и индексы.
       </p>
       {doc.warnings.length > 0 && (
         <label>
