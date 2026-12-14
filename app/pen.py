@@ -2,7 +2,7 @@
 
 import re
 import numpy as np
-from . import ink, nib, styles
+from . import ink, nib, styles, formulas
 from .nib import outline as outline
 from .transfer import Profile, slant as slant
 
@@ -31,10 +31,16 @@ MAX_TEXT = 12_000
 
 
 def safe(text):
+    text = formulas.normalize(text)
     if len(text) > MAX_TEXT:
         raise ValueError(f"До {MAX_TEXT} знаков. Разделите работу по задачам.")
-    if not text.strip() or any(s.count("$") % 2 for s in text.splitlines()):
-        raise ValueError("Проверьте длину текста и парные знаки доллара вокруг формул.")
+    if not text.strip():
+        raise ValueError("Добавьте текст решения.")
+    for i, line in enumerate(text.splitlines(), 1):
+        if line.count("$") % 2 or "$$" in line or re.search(r"\\[()\[\]]", line):
+            raise ValueError(
+                f"Строка {i} · закройте формулу парой $…$ или вынесите её в отдельный блок."
+            )
     if re.search(
         r"\\(?:def|gdef|newcommand|require|href|include|html|unicode|style|class|csname|let|expandafter)",
         text,
@@ -78,6 +84,17 @@ def chunks(text):
                 current = (current + " " + word).strip()
             if current:
                 yield False, current
+
+
+def preflight(text):
+    text = formulas.normalize(text)
+    safe(text)
+    return formulas.prepare(
+        (i, word)
+        for i, line in enumerate(text.strip().splitlines(), 1)
+        for math, word in chunks(line)
+        if math
+    )
 
 
 def word_gaps(points, pen, text):
@@ -243,7 +260,11 @@ class Writer:
             from scrawler.formula import X_HEIGHT_EM, FormulaWriter
 
             if self.writer is None:
-                composer = FormulaWriter
+
+                class StandardFormula(formulas.CheckedLayout, FormulaWriter):
+                    pass
+
+                composer = StandardFormula
                 if isinstance(self.refs, styles.Style) and self.refs.name == "georg":
                     from .style_math import GeorgFormula
 
@@ -254,6 +275,9 @@ class Writer:
                     self.code["semb"],
                 )
 
+                if isinstance(self.refs, styles.Style):
+                    self.writer.curves = self.refs.curves
+                self.writer.boxes = getattr(self, "boxes", {})
             paths, missing = self.writer.compose(text, self.rng)
             if not paths or missing:
                 raise ValueError(f"Проверьте формулу {text} · {missing}")
@@ -303,8 +327,10 @@ def fit_last_row(page, spans, row):
 
 
 def generate(text, refs, progress, seed, attempts=2, on_page=None):
-    safe(text)
+    text = formulas.normalize(text)
+    boxes = preflight(text)
     writer = Writer(refs, seed, attempts)
+    writer.boxes = boxes
     weight = getattr(refs, "weight", 1.0)
     rng = writer.rng
     pages = []
@@ -387,7 +413,10 @@ def generate(text, refs, progress, seed, attempts=2, on_page=None):
         parts = []
         x = 0
         for math, word in chunks(line):
-            strokes, warn = writer.part(math, word)
+            try:
+                strokes, warn = writer.part(math, word)
+            except ValueError as exc:
+                raise ValueError(f"Строка {i + 1} · {exc}") from exc
             if warn:
                 warnings.append(i + 1)
             a = np.concatenate(strokes)

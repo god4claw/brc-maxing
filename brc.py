@@ -18,6 +18,21 @@ def run(*cmd, cwd=ROOT):
     subprocess.run([str(x) for x in cmd], cwd=cwd, check=True)
 
 
+def repair_math():
+    npm = shutil.which("npm")
+    if not npm or not shutil.which("node"):
+        sys.exit(
+            "Установите Node.js 22.17+ с npm, затем перезапустите терминал или Codex."
+        )
+    folder = BASE / "tools/mathjax"
+    if not (folder / "layout.mjs").is_file():
+        sys.exit("Сначала запустите brc.py install.")
+    shutil.copyfile(
+        ROOT / "scripts/mathjax/package-lock.json", folder / "package-lock.json"
+    )
+    run(npm, "ci", "--ignore-scripts", "--no-audit", "--no-fund", cwd=folder)
+
+
 def install(cuda=False):
     if sys.version_info[:2] != (3, 12):
         sys.exit("Запустите установку с Python 3.12.")
@@ -68,12 +83,8 @@ def install(cuda=False):
             "Версия Scrawler отличается. Сохраните изменения и переместите .runtime/scrawler перед установкой."
         )
     # Pin patched XML dependencies in the generated runtime.
-    shutil.copyfile(
-        ROOT / "scripts/mathjax/package-lock.json",
-        BASE / "tools/mathjax/package-lock.json",
-    )
-    for path in (BASE / "tools/mathjax", ROOT):
-        run(npm, "ci", "--ignore-scripts", "--no-audit", "--no-fund", cwd=path)
+    repair_math()
+    run(npm, "ci", "--ignore-scripts", "--no-audit", "--no-fund")
     run(PY, "scripts/weights.py")
     run(npm, "run", "build")
     print("Установка завершена. Запустите brc.py start")
@@ -100,6 +111,7 @@ def link_skill(host):
 def main():
     parser = argparse.ArgumentParser()
     subs = parser.add_subparsers(dest="command", required=True)
+    subs.add_parser("repair-math")
     subs.add_parser("install").add_argument("--cuda", action="store_true")
     for command in ("start", "doctor", "test"):
         sub = subs.add_parser(command)
@@ -113,6 +125,9 @@ def main():
         return install(args.cuda)
     if not PY.is_file():
         sys.exit("Сначала запустите brc.py install")
+    if args.command == "repair-math":
+        repair_math()
+        return run(PY, "-c", "from app.formulas import probe; probe()")
     if args.command == "skill":
         return link_skill(args.host)
     if args.device != "auto":

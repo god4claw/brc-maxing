@@ -5,7 +5,7 @@ import json
 import sys
 import secrets
 from pathlib import Path
-from . import archive, profile, ink, solver, lettering, pen, styles
+from . import archive, profile, ink, solver, lettering, pen, styles, formulas
 from .main import db, save_work
 from uuid import uuid4
 from .document import pdf, INKS
@@ -49,6 +49,8 @@ def cli():
     subs.add_parser("schema")
     match = subs.add_parser("match")
     match.add_argument("query", nargs="?", default="")
+    check = subs.add_parser("check-math")
+    check.add_argument("source", type=Path)
     render = subs.add_parser("render")
     render.add_argument("output", type=Path)
     render.add_argument("--task", default="")
@@ -115,6 +117,9 @@ def cli():
     learn.add_argument("boxes", type=Path)
     subs.add_parser("vocabulary")
     args = parser.parse_args()
+    if args.action == "check-math":
+        boxes = pen.preflight(args.source.read_text(encoding="utf-8-sig"))
+        return dict(formulas=len(boxes), glyphs=sum(map(len, boxes.values())))
     if args.action == "review":
         return review(args.source, args.folder, args.page)
     if args.action == "export":
@@ -218,6 +223,8 @@ def cli():
         if args.text
         else solver.solve_local(args.task, pref)
     )
+    if not args.outlines:
+        solution = formulas.normalize(solution)
     seed = secrets.randbelow(2**30) if args.seed is None else args.seed
     extra = {}
     preview_count = 0

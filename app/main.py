@@ -16,7 +16,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import ink, solver, archive, profile, lettering, pen, styles
+from . import ink, solver, archive, profile, lettering, pen, styles, formulas
 from .document import pdf, INKS
 from .ink import ROOT
 
@@ -310,6 +310,8 @@ def run(
             )
         else:
             solution = solver.solve_local(task, prefs)
+        if not outlines:
+            solution = formulas.normalize(solution)
         progress("Подбираю штрихи")
         seed = secrets.randbelow(2**30)
         extra = {}

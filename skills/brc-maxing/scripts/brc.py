@@ -13,7 +13,7 @@ def main(argv):
     if not (ROOT / "app/cli.py").is_file():
         sys.exit("Установите навык через brc.py skill из репозитория brc-maxing.")
     env = dict(os.environ, PYTHONUTF8="1")
-    if argv and argv[0] in ("install", "doctor", "start", "test"):
+    if argv and argv[0] in ("install", "doctor", "start", "test", "repair-math"):
         return subprocess.call([sys.executable, str(ROOT / "brc.py"), *argv], env=env)
     if not PY.is_file():
         sys.exit("Запустите brc.py install с Python 3.12")

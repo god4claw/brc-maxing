@@ -1,0 +1,81 @@
+from subprocess import CompletedProcess
+from unittest import TestCase
+from unittest.mock import patch
+
+import numpy as np
+
+from app import formulas, pen, styles
+from app.style_math import GeorgFormula
+
+
+class FormulaTests(TestCase):
+    def test_fraction_after_digit_and_cyrillic(self):
+        # The old integer detector parsed the synthetic BAR / TEXT names as hex.
+        with patch(
+            "scrawler.formula.FormulaWriter._compose_layout", return_value=([], [])
+        ):
+            writer = object.__new__(GeorgFormula)
+            for boxes in formulas.prepare(
+                [(1, r"\frac{1}{2}"), (2, r"2\text{ при }x")]
+            ).values():
+                writer._compose_layout(boxes, np.random.default_rng(1))
+                self.assertFalse(writer._integer)
+
+    def test_real_layout_batch(self):
+        text = r"""$$
+\frac{1}{2}
+$$
+\[\int\frac{dx}{x^2+4}\]
+Ответ \(\tg y\)
+$\frac{1}{2}$"""
+        with patch.object(formulas, "_batch", wraps=formulas._batch) as batch:
+            prepared = pen.preflight(text)
+            self.assertEqual(len(prepared), 3)
+            batch.assert_called_once()
+            self.assertIn("BAR", [g["c"] for g in prepared[r"\frac{1}{2}"]])
+            self.assertIn(r"\operatorname{t\,g} y", prepared)
+
+    def test_invalid_fails_before_preview(self):
+        with patch.object(pen, "Writer") as writer, patch("app.pen.select"):
+            with self.assertRaisesRegex(ValueError, "Строка 3 .*close brace"):
+                pen.generate("Текст\n---\n" + r"$\frac{1}{2$", [], lambda _: None, 77)
+            writer.assert_not_called()
+        for row in [r"$\mystery{x}$", r"$\left(x$", r"\[x", r"$$", r"$x"]:
+            with self.subTest(row=row), self.assertRaisesRegex(ValueError, "Строка 1"):
+                pen.preflight(row)
+
+    def test_runtime_errors_are_actionable(self):
+        for result in (
+            CompletedProcess([], 1, "", "ERR_MODULE_NOT_FOUND"),
+            CompletedProcess([], 0, "", ""),
+            CompletedProcess([], 0, "bad json", ""),
+        ):
+            with (
+                patch("subprocess.run", return_value=result),
+                self.assertRaisesRegex(ValueError, "repair-math"),
+            ):
+                formulas.probe()
+
+    def test_curves_and_coherent_variants(self):
+        style = styles.load("georg")
+        self.assertEqual(len(style.curves), 34)
+        writer = object.__new__(GeorgFormula)
+        writer.curves = style.curves
+        samples = writer._variants(
+            ["A", "B", "y", "1", "2", "x"] * 2, np.random.default_rng(23), 2
+        )
+        self.assertEqual(len(samples), 12)
+        self.assertNotEqual(samples[0], samples[6])
+        for q in samples:
+            self.assertTrue(np.isfinite(np.concatenate(q["strokes"])).all())
+
+    def test_layout_cache_is_not_mutated(self):
+        writer = object.__new__(GeorgFormula)
+        writer.boxes = formulas.prepare([(1, r"\int_0^1 x\,dx")])
+        original = repr(writer.boxes)
+        with (
+            patch.object(writer, "_own_marks", return_value=([], [])),
+            patch.object(writer, "_compose_layout", return_value=([], [])),
+        ):
+            writer.compose(next(iter(writer.boxes)), np.random.default_rng(0))
+        self.assertEqual(repr(writer.boxes), original)

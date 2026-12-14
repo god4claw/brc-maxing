@@ -43,6 +43,12 @@ if __name__ == "__main__":
             raise SystemExit(f"Проверьте установку файла {f}")
     from . import ink
     from .joins import network
+    from .formulas import probe
+    from .styles import load
+
+    probe()
+    load("georg")
+    print("MathJax и адаптер georg проверены.")
 
     network()
     ink.pen_model()

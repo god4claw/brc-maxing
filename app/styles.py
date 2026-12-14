@@ -25,6 +25,34 @@ class Style:
     def __init__(self, path, name):
         self.name = name
         state = torch.load(path, map_location="cpu", weights_only=True)
+        self.curves = {}
+        if "math" in state:
+            weights = state.pop("math")
+            if (
+                weights.ndim != 2
+                or weights.shape[1] != 4
+                or not 1 <= len(weights) <= 4096
+                or not torch.isfinite(weights).all()
+            ):
+                raise ValueError("Повреждены параметры формул.")
+            for code, start, x, y in weights.tolist():
+                if (
+                    not 32 <= code <= 0x10FFFF
+                    or int(code) != code
+                    or start not in (0, 1)
+                    or max(abs(x), abs(y)) > 8
+                ):
+                    raise ValueError("Повреждены параметры символа.")
+                strokes = self.curves.setdefault(chr(int(code)), [])
+                if start:
+                    strokes.append([])
+                if not strokes:
+                    raise ValueError("Нет начала штриха.")
+                strokes[-1].append((x, y))
+            if any(
+                len(stroke) < 2 for group in self.curves.values() for stroke in group
+            ):
+                raise ValueError("Слишком короткий штрих.")
         if set(state) != set(SHAPES) or any(
             tuple(state[k].shape) != shape or not torch.isfinite(state[k]).all()
             for k, shape in SHAPES.items()

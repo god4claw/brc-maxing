@@ -285,6 +285,9 @@ def generate(solution, refs, progress, seed, layout=None):
     import torch
     from scrawler.common import DEFAULT_REF
     from scrawler.formula import FormulaWriter, X_HEIGHT_EM, to_points
+    from . import formulas
+
+    solution = formulas.normalize(solution)
     from scrawler.style_encoder import style_vector
     from write_pages import wrap, kind_of, in_x_heights, x_height, absolute
 
@@ -315,7 +318,16 @@ def generate(solution, refs, progress, seed, layout=None):
     samples = [ref for ref, _ in refs] or [np.load(DEFAULT_REF)]
     embeddings = torch.cat([style_vector(encoder, ref) for ref in samples])
     style = torch.nn.functional.normalize(embeddings.mean(dim=0, keepdim=True), dim=-1)
-    writer = FormulaWriter(model, samples[0], style)
+
+    class StandardFormula(formulas.CheckedLayout, FormulaWriter):
+        pass
+
+    writer = StandardFormula(model, samples[0], style)
+    writer.boxes = formulas.prepare(
+        (i, t)
+        for i, row in enumerate(items, 1)
+        for t in re.findall(r"\$([^$]+)\$", row)
+    )
     rows = {}
     direct = [
         i

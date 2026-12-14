@@ -1,7 +1,15 @@
-"""Shape priors for five recurring math symbols from the labelled formula examples."""
+"""Writer-specific stroke curves and placement for mathematical handwriting."""
 
 import numpy as np
-from scrawler.formula import FormulaWriter
+from .formulas import CheckedLayout
+from scrawler.formula import (
+    FormulaWriter,
+    class_of,
+    LINE_MARKS,
+    DOTS,
+    VERTICAL_BARS,
+    DOT_ACCENTS,
+)
 
 # Normalised control polygons, not scans. Each tuple starts a separate stroke.
 LANDMARKS = {
@@ -68,11 +76,11 @@ LANDMARKS = {
 }
 
 
-def variant(name, rng):
+def variant(controls_by_stroke, rng, jitter=0.019):
     answer = []
-    for controls in LANDMARKS[name]:
+    for controls in controls_by_stroke:
         pts = np.asarray(controls, float)
-        pts += rng.normal(0, 0.019, pts.shape)
+        pts += rng.normal(0, jitter, pts.shape)
         for _ in range(2):
             a, b = pts[:-1], pts[1:]
             pts = np.vstack(
@@ -88,19 +96,119 @@ def variant(name, rng):
     return {"strokes": answer}
 
 
-class GeorgFormula(FormulaWriter):
+class GeorgFormula(CheckedLayout, FormulaWriter):
+    curves = {}
+
     def _variants(self, classes, rng, k=1):
-        # Keep the original classifier, layout, collision checks and script scaling.
-        normal = super()._variants(classes, rng, k)
-        return [
-            variant(c, rng) if c in LANDMARKS else q for c, q in zip(classes, normal)
+        # Only send uncovered symbols to diffusion. The base picker still
+        # checks the candidates. MathJax draws its own bars and dots.
+        templates = {**LANDMARKS, **self.curves}
+        if "O" in templates:
+            # Scrawler uses the same class for capital O and digit zero.
+            templates = {**templates, "0": templates["O"]}
+        ignore = set(LINE_MARKS) | set(DOTS) | set(VERTICAL_BARS) | set(DOT_ACCENTS)
+        missing = [
+            (i, c)
+            for i, c in enumerate(classes)
+            if c not in templates and c not in ignore
         ]
+        result = [
+            variant(templates[c], rng, 0.012 if c in self.curves else 0.019)
+            if c in templates
+            else {"strokes": []}
+            for c in classes
+        ]
+        if missing:
+            samples = super()._variants([c for _, c in missing], rng, k)
+            for (i, _), sample in zip(missing, samples, strict=True):
+                result[i] = sample
+        return result
+
+    def _own_marks(self, glyphs, rng):
+        # NFKC maps blackboard bold to ASCII. Preserve the double stroke
+        # on number sets where a plain Z can be mistaken for the digit 2.
+        from scrawler.formula import LAYOUT_SCALE
+
+        distinct = {
+            "2124": [[(0, 0), (1, 0), (0, 1), (1, 1)], [(0.82, 0), (-0.18, 1)]],
+            "211D": [
+                [
+                    (0.02, 1),
+                    (0.02, 0),
+                    (0.56, 0),
+                    (0.86, 0.06),
+                    (0.92, 0.24),
+                    (0.86, 0.4),
+                    (0.56, 0.49),
+                    (0.2, 0.49),
+                ],
+                [(0.2, 0), (0.2, 1)],
+                [(0.48, 0.5), (1, 1)],
+            ],
+        }
+        remaining, marks = [], []
+        for g in glyphs:
+            if g["c"] not in distinct:
+                remaining.append(g)
+                continue
+            x, y, r, b = np.asarray(g["bbox"]) * LAYOUT_SCALE
+            for line in distinct[g["c"]]:
+                q = np.asarray(line, dtype=float)
+                q += rng.normal(0, 0.012, q.shape)
+                q = q * [r - x, b - y] + [x, y]
+                # Dense segments keep sharp corners through nib smoothing.
+                q = np.vstack(
+                    [np.linspace(u, v, 6, endpoint=False) for u, v in zip(q, q[1:])]
+                    + [q[-1:]]
+                )
+                marks.append([[float(u), float(v), 0.5] for u, v in q])
+        other, extra = super()._own_marks(remaining, rng)
+        return other, extra + marks
+
+    def _calibrate(self, glyphs):
+        # Preserve the script anchors. Tall loops are limited inside
+        # fractions so that a descender cannot cross the fraction rule.
+        bars = [g["bbox"] for g in glyphs if g["c"] == "BAR"]
+        for g in glyphs:
+            if g["c"] in {"BAR", "TEXT"}:
+                continue
+            c = class_of(g["c"])
+            b = g["bbox"]
+            height = b[3] - b[1]
+            if c == "y":
+                above = any(
+                    left <= (b[0] + b[2]) / 2 <= r and 0 <= t - b[3] < height * 0.8
+                    for left, t, r, _ in bars
+                )
+                if above:
+                    b[1] -= height * 0.17
+                    b[3] -= height * 0.17
+                else:
+                    b[3] += height * 0.37
+                b[1] -= height * 0.06
+            elif c == "0" and height > 500:
+                # The sample writes zeros flatter than D or O.
+                b[1] += height * 0.11
+                b[3] -= height * 0.02
+            elif c in "ABDEFR" and height > 500:
+                b[1] -= 0.12 * height
+            elif c == ".":
+                b[0] += 72
+                b[2] += 72
+                b[1] += 48
+                b[3] += 48
+            elif c == "=":
+                b[1] -= 0.08 * height
+                b[3] += 0.08 * height
 
     def _compose_layout(self, glyphs, rng):
+        if self.curves:
+            self._calibrate(glyphs)
         # A previous collision correction can move a digit past the next
         # digit's centre. For a plain integer the reading order is unambiguous.
         self._integer = len(glyphs) > 1 and all(
-            48 <= int(g["c"], 16) <= 57 for g in glyphs
+            g["c"] in {"30", "31", "32", "33", "34", "35", "36", "37", "38", "39"}
+            for g in glyphs
         )
         try:
             return super()._compose_layout(glyphs, rng)
