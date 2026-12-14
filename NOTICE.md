@@ -1,0 +1,9 @@
+# Компоненты и данные
+
+Этот репозиторий предназначен для локальных некоммерческих исследований синтеза рукописного текста. Используйте образцы письма с разрешения автора. Публикация репозитория не меняет прав на компоненты сторонних разработчиков.
+
+- **Scrawler-open**, Copyright 2026 Lev Ossadtchi. При установке загружается [ревизия ed97ff1](https://github.com/Levos06/Scrawler-open/tree/ed97ff135c8aee81236265cba5a3ec783ee60fab). [Код под Apache-2.0](https://github.com/Levos06/Scrawler-open/blob/main/LICENSE) и [уведомления автора](https://github.com/Levos06/Scrawler-open/blob/main/NOTICE). Базовые [веса](https://huggingface.co/levossadtchi/Scrawler-open) скачиваются отдельно. Автор указывает CC BY-NC 4.0, просит ограничить применение трассировщика некоммерческими исследованиями из-за BRUSH и отмечает нерешённый вопрос ShareAlike в [описании источников](https://github.com/Levos06/Scrawler-open/blob/main/trace/TRAINING_DATA.md).
+- **BRUSH**. Atsunobu Kotani, Stefanie Tellex, James Tompkin, “Generating Handwriting via Decoupled Style Descriptors”, ECCV 2020. Non-commercial research use only.
+- **[HWR200](https://huggingface.co/datasets/AntiplagiatCompany/HWR200)**, AntiplagiatCompany, Apache-2.0. В обучении JoinNet использованы автоматически выделенные и трассированные фрагменты с автоматической разметкой. Измерения приведены в training/results.json. В репозитории нет исходных сканов. Демонстрационное решение сгенерировано на основе открытого образца Scrawler.
+- **MathJax**, Copyright The MathJax Consortium, Apache-2.0. Устанавливается через npm. Для локального модуля вёрстки зафиксированы обновлённые версии зависимостей XML.
+- Модель **JoinNet** в models/joins-v1.pt содержит только обученные параметры дополнительного генератора соединений. SHA-256 `b67a14fc250b453a50092784554104069af05f7cc7eba0e4e3ba3032d9cb244a`. Личные модели, корреспонденция, примеры пользователей и ключи в поставку не входят.

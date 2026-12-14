@@ -1,0 +1,4 @@
+interface:
+  display_name: "BRC Maxing"
+  short_description: "Почерк, оформление и методы из архива работ"
+  default_prompt: "Используй $brc-maxing для разбора моих работ и решения новой задачи в моём стиле."

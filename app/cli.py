@@ -1,0 +1,195 @@
+"""Local CLI. Codex supplies problem analysis and solved text directly, without a second LLM."""
+
+import argparse
+import json
+import sys
+import secrets
+from pathlib import Path
+from . import archive, profile, ink, solver, lettering, pen
+from .main import db, save_work
+from uuid import uuid4
+from .document import pdf, INKS
+
+
+def log(text):
+    print(text, file=sys.stderr, flush=True)
+
+
+def cli():
+    parser = argparse.ArgumentParser()
+    subs = parser.add_subparsers(dest="action", required=True)
+    add = subs.add_parser("import")
+    add.add_argument("files", type=Path, nargs="+")
+    add.add_argument("--task", default="")
+    subs.add_parser("list")
+    view = subs.add_parser("view")
+    view.add_argument("id")
+    view.add_argument("output", type=Path)
+    note = subs.add_parser("annotate")
+    note.add_argument("json", type=Path, help="Map from page id to structured notes")
+    subs.add_parser("schema")
+    match = subs.add_parser("match")
+    match.add_argument("query", nargs="?", default="")
+    render = subs.add_parser("render")
+    render.add_argument("output", type=Path)
+    render.add_argument("--task", default="")
+    source = render.add_mutually_exclusive_group()
+    source.add_argument("--literal", help="Write this text without using a solver")
+    source.add_argument(
+        "--text",
+        type=Path,
+        help="UTF-8 solved text, otherwise solve an equation locally",
+    )
+    render.add_argument("--paper", choices=["grid", "plain", "lined"])
+    render.add_argument("--ink", choices=INKS)
+    render.add_argument("--seed", type=int)
+    render.add_argument(
+        "--attempts",
+        type=int,
+        choices=[2, 4, 6],
+        default=2,
+        help="Variants per phrase in stroke mode",
+    )
+    style = render.add_mutually_exclusive_group()
+    style.add_argument("--outlines", action="store_true")
+    style.add_argument("--stroke", action="store_true")
+    style.add_argument(
+        "--fragment",
+        type=Path,
+        help="Use only this handwriting image, bypass the author archive",
+    )
+
+    render.add_argument("--save", action="store_true")
+    learn = subs.add_parser("calibrate")
+    learn.add_argument("pdf", type=Path)
+    learn.add_argument("boxes", type=Path)
+    subs.add_parser("vocabulary")
+    args = parser.parse_args()
+    if args.action == "render":
+        if args.text or args.literal is not None:
+            args.task = args.task or "Свой текст"
+        elif not args.task:
+            parser.error("Нужен --literal, --text или --task")
+    if args.action == "import":
+        results = []
+        for path in args.files:
+            log(path.name)
+            results.append(
+                archive.ingest(db, path.read_bytes(), path.name, args.task, log)
+            )
+        return results
+    if args.action == "schema":
+        return archive.Notes.model_json_schema()
+    with db() as c:
+        if args.action == "calibrate":
+            return {
+                "regions": lettering.calibrate(
+                    c,
+                    args.pdf.read_bytes(),
+                    json.loads(args.boxes.read_text(encoding="utf-8")),
+                )
+            }
+        if args.action == "vocabulary":
+            return {k: len(v) for k, v in lettering.bank(c).items()}
+        if args.action == "view":
+            raw = archive.source(c, args.id)
+            with args.output.open("xb") as file:
+                file.write(raw)
+            return str(args.output.resolve())
+        if args.action == "annotate":
+            bundle = json.loads(args.json.read_text(encoding="utf-8"))
+            if not isinstance(bundle, dict) or not bundle:
+                raise ValueError("Ожидался объект с идентификаторами страниц")
+            for key, notes in bundle.items():
+                archive.annotate(c, key, archive.Notes.model_validate(notes), "codex")
+            return {"updated": len(bundle)}
+        pages = [] if getattr(args, "fragment", None) else archive.list_pages(c)
+        if args.action == "list":
+            return pages
+        if args.action == "match":
+            return profile.build(pages, args.query)
+        if args.output.exists():
+            raise ValueError("Файл уже существует. Выберите новое имя.")
+        pref = profile.build(pages, args.task)
+        refs = (
+            archive.references(c, pages, pref["examples"])
+            if pages and not args.outlines
+            else []
+        )
+        if args.outlines:
+            vocabulary = lettering.bank(c)
+    solution = (
+        args.literal
+        if args.literal is not None
+        else args.text.read_text(encoding="utf-8-sig")
+        if args.text
+        else solver.solve_local(args.task, pref)
+    )
+    seed = secrets.randbelow(2**30) if args.seed is None else args.seed
+    extra = {}
+    if args.fragment or args.stroke:
+        refs = pen.select(
+            pen.fragment(args.fragment.read_bytes()) if args.fragment else refs
+        )
+        result, warnings, extra = pen.generate(solution, refs, log, seed, args.attempts)
+        extra["fragment"] = bool(args.fragment)
+    elif args.outlines:
+        solution = lettering.normalize(solution)
+        result, extra = lettering.generate(solution, vocabulary, seed)
+        warnings = []
+    else:
+        result, warnings = ink.generate(solution, refs, log, seed, pref["layout"])
+    with args.output.open("xb") as file:
+        file.write(
+            pdf(
+                result,
+                args.ink or ("black" if args.fragment else pref["ink"]),
+                args.paper or pref["paper"],
+                extra.get("format") == "outlines",
+            )
+        )
+    key = None
+    if args.save:
+        key = uuid4().hex
+        save_work(
+            key,
+            args.task,
+            solution,
+            bool(pages or args.fragment),
+            result,
+            warnings,
+            dict(
+                **extra,
+                ink=args.ink or ("black" if args.fragment else pref["ink"]),
+                paper=args.paper or pref["paper"],
+                seed=seed,
+                lines=pref["lines"],
+                used=len(refs),
+                matches=pref["matches"],
+                method="",
+                context=False,
+                sources=[r["id"] for r in pref["examples"]],
+            ),
+        )
+    return dict(
+        output=str(args.output.resolve()),
+        work_id=key,
+        **extra,
+        pages=len(result),
+        seed=seed,
+        warnings=warnings,
+        source_pages=len(pages),
+        used_lines=len(refs),
+        solution=solution,
+    )
+
+
+def main():
+    try:
+        print(json.dumps(cli(), ensure_ascii=False, indent=2))
+    except (OSError, ValueError) as exc:
+        sys.exit(str(exc))
+
+
+if __name__ == "__main__":
+    main()

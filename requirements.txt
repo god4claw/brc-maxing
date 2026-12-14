@@ -1,0 +1,13 @@
+fastapi>=0.116,<1
+uvicorn>=0.35,<1
+python-multipart>=0.0.20
+httpx>=0.28,<1
+numpy>=2,<3
+pillow>=11
+opencv-python-headless>=4.11
+torch>=2.7,<3
+sympy>=1.13
+reportlab>=4.3
+python-dotenv>=1
+pyobjc-framework-Vision>=11; sys_platform == "darwin"
+pypdfium2>=4.30,<6
