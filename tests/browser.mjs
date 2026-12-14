@@ -77,6 +77,28 @@ try {
   assert.equal(own.report.engine, "stroke-v2");
   assert.equal(own.report.attempts, 6);
   assert.equal(own.report.fragment, true);
+  assert.equal(own.report.proof_rows.length, 3);
+  await page.getByRole("button", { name: /Сверить строки/ }).click();
+  const review = page.getByRole("dialog");
+  const only = review.getByRole("checkbox");
+  if (await only.count()) await only.uncheck();
+  await review.getByText("Проверим решение", { exact: true }).waitFor();
+  await review.getByRole("button", { name: "К тексту" }).nth(1).click();
+  const area = page.getByRole("textbox");
+  await page.waitForFunction(
+    () => {
+      const el = document.querySelector("textarea");
+      return el && el.selectionEnd > el.selectionStart;
+    },
+    null,
+    { timeout: 4000 },
+  );
+  assert.equal(
+    await area.evaluate((el) =>
+      el.value.slice(el.selectionStart, el.selectionEnd),
+    ),
+    "Проверим решение",
+  );
   await page.reload();
   await button("Мой почерк").click();
   const profile = page.getByRole("dialog");

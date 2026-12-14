@@ -60,6 +60,10 @@ type Work = Sample & {
     engine?: string;
     attempts?: number;
     joined?: number;
+    retries?: number;
+    segments?: number;
+    repaired?: number;
+    proof_rows?: { line: number; page: number; start: number; end: number }[];
     fragment?: boolean;
     references?: number;
     ink?: string;
@@ -73,7 +77,8 @@ type Work = Sample & {
     context: boolean;
   };
 };
-type Modal = "history" | "profile" | "settings" | "help" | "style" | null;
+type Modal =
+  "proof" | "history" | "profile" | "settings" | "help" | "style" | null;
 type Mode = "task" | "solution";
 
 async function request(
@@ -156,6 +161,75 @@ function Dialog({
         {children}
       </section>
     </dialog>
+  );
+}
+
+function Proof({ doc, edit }: { doc: Work; edit: (line: number) => void }) {
+  const rows = doc.report?.proof_rows ?? [];
+  const lines = doc.solution.trim().split(/\r?\n/);
+  const [only, setOnly] = useState(doc.warnings.length > 0);
+  return (
+    <div className="proof-list">
+      <p>
+        Проверено текстовых фрагментов — {doc.report?.segments}. Повторных
+        попыток — {doc.report?.retries}. После повторной записи совпали с
+        исходником — {doc.report?.repaired}. Формулы и индексы сверьте вручную.
+      </p>
+      {doc.warnings.length > 0 && (
+        <label>
+          <input
+            type="checkbox"
+            checked={only}
+            onChange={(e) => setOnly(e.target.checked)}
+          />{" "}
+          Только строки для проверки ({doc.warnings.length})
+        </label>
+      )}
+      {rows.map(({ line, page, start, end }, i) => {
+        const flag = doc.warnings.includes(line);
+        if (only && !flag) return null;
+        const paths = doc.pages[page - 1].slice(start, end);
+        let x = Infinity,
+          y = Infinity,
+          x2 = -Infinity,
+          y2 = -Infinity;
+        for (const points of paths)
+          for (const [a, b] of points) {
+            x = Math.min(x, a);
+            y = Math.min(y, b);
+            x2 = Math.max(x2, a);
+            y2 = Math.max(y2, b);
+          }
+        return (
+          <article key={i} className={flag ? "flagged" : ""}>
+            <div className="row">
+              <strong>
+                Лист {page} · строка {line}
+                {flag ? " · проверьте" : ""}
+              </strong>
+              <button onClick={() => edit(line)}>К тексту</button>
+            </div>
+            <p>{lines[line - 1]}</p>
+            <div className="proof-scroll">
+              <svg
+                role="img"
+                aria-label={"Запись строки " + line}
+                viewBox={[x - 4, y - 4, x2 - x + 8, y2 - y + 8].join(" ")}
+                style={{
+                  width: Math.ceil((x2 - x + 8) * 1.75),
+                  maxHeight: 150,
+                }}
+              >
+                <path
+                  fill="#161c33"
+                  d={paths.map((p) => "M" + p.join(" L") + "Z").join(" ")}
+                />
+              </svg>
+            </div>
+          </article>
+        );
+      })}
+    </div>
   );
 }
 
@@ -718,6 +792,7 @@ function App() {
     new URLSearchParams({ paper, ink, size });
   const hasPhoto = photo && mode === "task";
   const title = {
+    proof: "Сверка с исходником",
     history: "Мои работы",
     profile: "Почерк и решения",
     settings: "Настройки решения",
@@ -1061,7 +1136,18 @@ function App() {
             </button>
           ) : null}
           {!modal && message}
-          {doc.warnings.length > 0 && (
+          {doc.report?.proof_rows?.length ? (
+            <button
+              type="button"
+              className={"verify " + (doc.warnings.length ? "warn" : "")}
+              disabled={!!busy}
+              onClick={() => change("proof")}
+            >
+              <BookOpen /> Сверить строки
+              {doc.warnings.length ? " · проверить " + doc.warnings.length : ""}
+            </button>
+          ) : null}
+          {doc.warnings.length > 0 && !doc.report?.proof_rows && (
             <p>Проверьте символы в строках {doc.warnings.join(", ")}.</p>
           )}
           <button
@@ -1117,6 +1203,27 @@ function App() {
             if (!pending) change(null);
           }}
         >
+          {modal === "proof" && (
+            <Proof
+              doc={doc}
+              edit={(line) => {
+                change(null);
+                showText();
+                requestAnimationFrame(() => {
+                  const source = doc.solution.replace(/\r\n/g, "\n");
+                  const offset = source.length - source.trimStart().length;
+                  const a = source.trim().split("\n");
+                  const start =
+                    offset +
+                    a.slice(0, line - 1).reduce((k, v) => k + v.length + 1, 0);
+                  input.current?.setSelectionRange(
+                    start,
+                    start + a[line - 1].length,
+                  );
+                });
+              }}
+            />
+          )}
           {modal === "profile" && (
             <>
               {info.samples.length > 0 ? (

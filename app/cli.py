@@ -15,6 +15,25 @@ def log(text):
     print(text, file=sys.stderr, flush=True)
 
 
+def review(source, folder, page=None):
+    """Render the exported PDF itself for visual inspection by the skill."""
+    from contextlib import closing
+    import pypdfium2 as pdfium
+
+    files = []
+    with pdfium.PdfDocument(str(source)) as doc:
+        if page is not None and not 1 <= page <= len(doc):
+            raise ValueError(f"В PDF страниц — {len(doc)}.")
+        folder.mkdir(parents=True, exist_ok=False)
+        for i in [page - 1] if page else range(len(doc)):
+            with closing(doc[i]) as sheet:
+                path = folder / f"page-{i + 1:03}.png"
+                scale = 2160 / max(sheet.get_size())
+                sheet.render(scale=scale).to_pil().save(path)
+                files.append(str(path.resolve()))
+    return dict(images=files)
+
+
 def cli():
     parser = argparse.ArgumentParser()
     subs = parser.add_subparsers(dest="action", required=True)
@@ -59,6 +78,10 @@ def cli():
     export.add_argument("--ink", choices=INKS)
     export.add_argument("--size", choices=["a4", "a5", "letter", "auto"])
     export.add_argument("--preview", action="store_true")
+    inspect = subs.add_parser("review", help="Render PDF pages for visual checks")
+    inspect.add_argument("source", type=Path)
+    inspect.add_argument("folder", type=Path)
+    inspect.add_argument("--page", type=int)
     render.add_argument("--seed", type=int)
     render.add_argument(
         "--attempts",
@@ -82,6 +105,8 @@ def cli():
     learn.add_argument("boxes", type=Path)
     subs.add_parser("vocabulary")
     args = parser.parse_args()
+    if args.action == "review":
+        return review(args.source, args.folder, args.page)
     if args.action == "export":
         from .main import download
         from fastapi import HTTPException

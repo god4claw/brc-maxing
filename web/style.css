@@ -1095,3 +1095,49 @@ dialog:has(.drop) {
     padding: 11px;
   }
 }
+.verify {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #304bc1;
+  margin: 10px auto;
+  font-size: 14px;
+  font-weight: 650;
+}
+.verify.warn {
+  color: #924807;
+}
+dialog:has(.proof-list) {
+  width: min(1040px, 96vw);
+}
+.proof-list article {
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+.proof-list article p {
+  margin: 8px 0;
+  color: #242b42;
+  white-space: pre-wrap;
+}
+.proof-list button {
+  color: #3454d4;
+  font-weight: 650;
+}
+.proof-list article.flagged strong {
+  color: #984800;
+}
+.proof-scroll {
+  overflow: auto;
+  padding: 6px;
+  background: #f7f9ff;
+  border-radius: 10px;
+}
+.proof-scroll svg {
+  display: block;
+}
+.proof-list label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

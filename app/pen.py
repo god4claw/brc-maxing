@@ -135,49 +135,94 @@ class Writer:
         self.writer = None
         self.metrics = []
 
-    def sample(self, text):
+    def _trial(self, text, attempt):
         if not text or self.model.clean(text) != text:
             raise ValueError(
                 f"Проверьте знаки в строке «{text}». Формулы заключайте в одиночные доллары."
             )
-        self.calls += 1
         ref = dict(self.code)
         ref["keys"] = self.candidates[self.profile.anchor(text)]["keys"]
+        # A retry cannot shift the random streams of the rest of the document.
+        seed = (self.seed + self.calls + attempt * 1000003) % 2**31
         out = self.model.write(
-            text, ref, attempts=self.attempts, seed=(self.seed + self.calls) % 2**31
+            text, ref, attempts=2 if attempt == 1 else self.attempts, seed=seed
         )
         seq, err, raw, linked = self.profile.choose(self.model, ref, out, text)
-        self.metrics.append(
+        return (
+            seq,
+            out,
             dict(
                 error=err,
                 original=float(out["cer"][out["pick"]]),
                 fallback=raw,
                 linked=linked,
-            )
+            ),
         )
-        return seq, err, out
+
+    def sample(self, text):
+        """Single-pass baseline used by the training comparison."""
+        self.calls += 1
+        seq, out, metric = self._trial(text, 0)
+        self.metrics.append(metric)
+        return seq, metric["error"], out
+
+    def _proof(self, seq, text, fit=True):
+        from scrawler.site_model import _edit_rate
+        from write_pages import in_x_heights, x_height
+
+        points, pen = in_x_heights(seq)
+        spaced = space_words(points, pen, text, self.spacing) if fit else points
+        # Re-read the actual word positions and the smoothed centreline used by outline().
+        q = seq.copy()
+        q[1:, 0] += np.diff(spaced[:, 0] - points[:, 0]) * x_height(seq)[0]
+        xy = q[:, :2].cumsum(axis=0)
+        live = (pen[:-2] < 0.5) & (pen[1:-1] < 0.5)
+        xy[1:-1] += 0.18 * np.diff(xy, n=2, axis=0) * live[:, None]
+        smooth = q.copy()
+        smooth[1:, :2] = np.diff(xy, axis=0)
+        target = [self.model.stoi[c] for c in text]
+        errors = [_edit_rate(target, ids) for ids in self.model._read([q, smooth])]
+        if max(errors) and fit and not np.array_equal(points, spaced):
+            original = self._proof(seq, text, fit=False)
+            if original[2:] < (max(errors), sum(errors)):
+                return original
+        return spaced, pen, max(errors), sum(errors)
 
     def prose(self, text):
-        from write_pages import in_x_heights
-
         tiny = len(text) < 4 or text.startswith("№")
-        original = text
-        seq, err, out = self.sample(text + " тогда получим" if tiny else text)
-        if tiny:
-            # Give an isolated conjunction context; trim only at a natural pen lift.
-            limit = sum(out["durations"][: len(original)])
-            gap = out["durations"][len(original)]
-            lifts = np.flatnonzero(seq[:-1, 2] > 0.5) + 1
-            near = lifts[(lifts >= limit * 0.5) & (lifts < limit + gap + 22)]
-            if not len(near):
-                raise ValueError(f"Объедините «{original}» с соседним словом.")
-            cut = near[np.argmax(seq[near, 0] - 0.008 * np.abs(near - limit))]
-            seq = seq[:cut]
-        points, pen = in_x_heights(seq)
-        points = space_words(points, pen, original, self.spacing)
+        prompt = text + " тогда получим" if tiny else text
+        self.calls += 1
+        best = None
+        for attempt in range(3):
+            seq, out, metric = self._trial(prompt, attempt)
+            if tiny:
+                # Compare only the actual word, never the temporary context.
+                limit = sum(out["durations"][: len(text)])
+                gap = out["durations"][len(text)]
+                lifts = np.flatnonzero(seq[:-1, 2] > 0.5) + 1
+                near = lifts[(lifts >= limit * 0.5) & (lifts < limit + gap + 22)]
+                if not len(near):
+                    continue
+                cut = near[np.argmax(seq[near, 0] - 0.008 * np.abs(near - limit))]
+                seq = seq[:cut]
+            points, pen, error, total = self._proof(seq, text)
+            score = (error, total, metric["error"])
+            if best is None or score < best[0]:
+                best = (score, points, pen, metric, attempt)
+            if not error:
+                break
+        if best is None:
+            raise ValueError(f"Объедините «{text}» с соседним словом.")
+        score, points, pen, metric, chosen = best
+        metric.update(
+            retries=attempt,
+            repaired=bool(chosen and not score[0]),
+            checked_error=score[0],
+        )
+        self.metrics.append(metric)
         if tiny:
             points *= min(1.05, 1.8 / max(0.1, np.ptp(points[:, 1])))
-        return np.split(points, np.flatnonzero(pen[:-1] > 0.5) + 1), err > 0
+        return np.split(points, np.flatnonzero(pen[:-1] > 0.5) + 1), score[0] > 0
 
     def part(self, math, text):
         if math:
@@ -245,6 +290,7 @@ def generate(text, refs, progress, seed, attempts=2, on_page=None):
     baseline = 55
     bottom = 3
     warnings = []
+    proof_rows = []
     rows = text.strip().splitlines()
 
     def finish():
@@ -275,6 +321,16 @@ def generate(text, refs, progress, seed, attempts=2, on_page=None):
             y = max(baseline, bottom + 1.8 - low[1] * height)
         if y + high[1] * height > 1059 or height < 5.4:
             raise ValueError("Разбейте длинную формулу.")
+        if height < 7 or y + low[1] * height < 1:
+            warnings.append(i + 1)
+        proof_rows.append(
+            dict(
+                line=i + 1,
+                page=len(pages) + 1,
+                start=len(page),
+                end=len(page) + len(parts),
+            )
+        )
         for path in parts:
             points = (path - [low[0], 0]) * height + [left, y]
             page.append(outline(points).round(2).tolist())
@@ -342,6 +398,9 @@ def generate(text, refs, progress, seed, attempts=2, on_page=None):
             references=len(writer.refs),
             word_gap=writer.spacing,
             segments=len(writer.metrics),
+            retries=sum(r["retries"] for r in writer.metrics),
+            repaired=sum(int(r["repaired"]) for r in writer.metrics),
+            proof_rows=proof_rows,
             joined=sum(int(r["linked"]) for r in writer.metrics),
             reverted=sum(int(r["fallback"]) for r in writer.metrics),
         ),

@@ -6,10 +6,10 @@
 
 **Уже есть свой текст?** Открой локальный редактор, добавь фото почерка и выбери бумагу, чернила и формат листа. Для этого хватит обычного процессора. Переобучать модель не придётся.
 
-[Превью на 2 страницы](examples/notebook.preview.pdf) · [Весь PDF](examples/notebook.pdf) · [Исходный текст](examples/notebook.txt)
+[Смотреть ролик про ДЗ по дискретному анализу](https://github.com/moti4k/brc-maxing/releases/download/v0.4.0/BRS-Maxing.mp4) · [Превью на 2 страницы](examples/notebook.preview.pdf) · [Весь PDF](examples/notebook.pdf) · [Исходный текст](examples/notebook.txt)
 
 ### С чего начать
 
 [Скачать](https://github.com/moti4k/brc-maxing/releases/latest) · [Запустить сайт](GUIDE.md#первый-запуск) · [Установить навык](GUIDE.md#codex-и-claude-code) · [Подробный гайд](GUIDE.md)
 
-Сходство зависит от образца. Перед печатью проверь слова и формулы. [Как мы проверяли почерк](training/README.md) · [Условия использования](NOTICE.md)
+Сходство зависит от образца. Спорные фразы переписываются автоматически. Перед печатью сверь слова и формулы. [Как мы проверяли почерк](training/README.md) · [Условия использования](NOTICE.md)
