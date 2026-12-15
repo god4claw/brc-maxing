@@ -58,7 +58,8 @@ $\frac{1}{2}$"""
 
     def test_curves_and_coherent_variants(self):
         style = styles.load("georg")
-        self.assertEqual(len(style.curves), 34)
+        self.assertEqual(len(style.curves), 43)
+        self.assertTrue(set("0123456789") <= style.curves.keys())
         writer = object.__new__(GeorgFormula)
         writer.curves = style.curves
         samples = writer._variants(

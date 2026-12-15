@@ -159,7 +159,7 @@ class GeorgFormula(CheckedLayout, FormulaWriter):
                     (0.52, 0.88),
                 ]
             ]
-        if "O" in templates:
+        if "O" in templates and "0" not in templates:
             # Scrawler uses the same class for capital O and digit zero.
             templates = {**templates, "0": templates["O"]}
         ignore = set(LINE_MARKS) | set(DOTS) | set(VERTICAL_BARS) | set(DOT_ACCENTS)

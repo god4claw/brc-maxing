@@ -136,14 +136,19 @@ class Writer:
         self.seed = seed
         self.calls = 0
         self.attempts = attempts
-        self.model = ink.pen_model()
+        self.script = getattr(refs, "script", {})
+        self.model = None if self.script else ink.pen_model()
         self.writer = None
         self.metrics = []
         if isinstance(refs, styles.Style):
             self.refs = refs
             self.spacing = refs.spacing
             self.profile = refs.profile()
-            self.code = refs.condition(self.model)
+            self.code = (
+                dict(semb=refs.state["semb"])
+                if self.script
+                else refs.condition(self.model)
+            )
             self.candidates = None
             return
         self.refs = select(refs)
@@ -166,6 +171,9 @@ class Writer:
         self.candidates = codes
 
     def _trial(self, text, attempt):
+        if self.model is None:
+            self.model = ink.pen_model()
+            self.code = self.refs.condition(self.model)
         if not text or self.model.clean(text) != text:
             raise ValueError(
                 f"Проверьте знаки в строке «{text}». Формулы заключайте в одиночные доллары."
@@ -221,6 +229,31 @@ class Writer:
         return spaced, pen, max(errors), sum(errors)
 
     def prose(self, text):
+        if getattr(self, "script", None):
+            from .script import render
+
+            result = render(
+                self.script,
+                text,
+                self.spacing,
+                self.seed + self.calls + 1,
+                self.attempts,
+                self.refs.variation,
+            )
+            if result is not None:
+                score, paths, joins = result
+                self.calls += 1
+                self.metrics.append(
+                    dict(
+                        retries=0,
+                        repaired=False,
+                        linked=False,
+                        fallback=False,
+                        script=True,
+                        joins=joins,
+                    )
+                )
+                return paths, score >= 1.0
         tiny = len(text) < 4 or text.startswith("№")
         prompt = text + " тогда получим" if tiny else text
         self.calls += 1
@@ -262,6 +295,7 @@ class Writer:
     def part(self, math, text):
         if math:
             from scrawler.formula import X_HEIGHT_EM, FormulaWriter
+            from scrawler.common import DEVICE
 
             if self.writer is None:
 
@@ -276,7 +310,7 @@ class Writer:
                 self.writer = composer(
                     ink.networks()[0],
                     [] if isinstance(self.refs, styles.Style) else self.refs[0][0],
-                    self.code["semb"],
+                    self.code["semb"].to(DEVICE),
                 )
 
                 if isinstance(self.refs, styles.Style):
@@ -321,6 +355,27 @@ class Writer:
             if dot:
                 paths.append(np.array([[max(p[:, 0].max() for p in paths) + 0.28, 0]]))
             return paths, warn
+        if getattr(self, "script", None) and " " in text:
+            from .script import supported
+
+            words = text.split()
+            direct = [supported(self.script, w) for w in words]
+            if any(direct) and not all(direct):
+                # An unsupported token should not send the surrounding
+                # Cyrillic back through diffusion.
+                result = []
+                x = 0.0
+                warn = False
+                for word in words:
+                    block, issue = self.part(False, word)
+                    low, high = (
+                        np.concatenate(block)[:, 0].min(),
+                        np.concatenate(block)[:, 0].max(),
+                    )
+                    result.extend(p + [x - low, 0.0] for p in block)
+                    x += high - low + self.spacing
+                    warn |= issue
+                return result, warn
         try:
             return self.prose(text)
         except ValueError as exc:
@@ -510,6 +565,8 @@ def generate(text, refs, progress, seed, attempts=2, on_page=None):
             word_gap=writer.spacing,
             pen_weight=weight,
             segments=len(writer.metrics),
+            scripted=sum(int(r.get("script", False)) for r in writer.metrics),
+            pen_joins=sum(r.get("joins", 0) for r in writer.metrics),
             retries=sum(r["retries"] for r in writer.metrics),
             repaired=sum(int(r["repaired"]) for r in writer.metrics),
             proof_rows=proof_rows,

@@ -11,7 +11,9 @@ import subprocess
 from .ink import MODEL
 
 MATH = MODEL / "tools/mathjax"
-ALIAS = re.compile(r"\\(arctg|arcctg|tg|ctg|sh|ch|th|cth|cosec)(?![A-Za-z])")
+ALIAS = re.compile(
+    r"\\(arctg|arcctg|tg|ctg|sh|ch|th|cth|cosec|cos|sin|tan)(?![A-Za-z])"
+)
 REPAIR = "Запустите brc.py repair-math, затем brc.py doctor."
 
 
@@ -34,9 +36,9 @@ def canonical(tex):
     tex = tex.strip().strip("$").strip()
 
     def operator(match):
-        name = match[1]
-        if name.endswith("tg"):
-            name = name[:-1] + r"\,g"
+        # Reserve space within the operator, including the fraction's
+        # bounding box. Moving the pen alone can collide with superscripts.
+        name = r"\,".join(match[1])
         return r"\operatorname{" + name + "}"
 
     return ALIAS.sub(operator, tex)

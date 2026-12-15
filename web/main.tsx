@@ -62,6 +62,7 @@ type Work = Sample & {
     joined?: number;
     retries?: number;
     segments?: number;
+    scripted?: number;
     repaired?: number;
     proof_rows?: { line: number; page: number; start: number; end: number }[];
     fragment?: boolean;
@@ -185,6 +186,13 @@ function Proof({
         — {doc.report?.repaired}. Сверьте начало и конец слов, отдельные штрихи,
         формулы и индексы.
       </p>
+      {!!doc.report?.scripted && (
+        <p>
+          Профиль georg собрал по буквам {doc.report.scripted} из{" "}
+          {doc.report.segments} фрагментов. Для них проверена форма штрихов.
+          Читаемость оцените по строкам ниже.
+        </p>
+      )}
       {doc.warnings.length > 0 && (
         <label>
           <input
@@ -1497,8 +1505,8 @@ function App() {
                     {georg ? <Check /> : <PenLine />}
                   </button>
                   <p>
-                    Тонкая чёрная ручка и чистый лист. Для этого почерка не
-                    нужны фото или архив. Цвет и бумагу можно поменять.
+                    Русские буквы и цифры по образцам Георгия. По умолчанию
+                    тонкая чёрная ручка и чистый лист. Фото и архив не нужны.
                   </p>
                   <button
                     className="style row"
