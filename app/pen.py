@@ -4,6 +4,7 @@ import re
 import numpy as np
 from . import ink, nib, styles, formulas, legibility
 from .nib import outline as outline
+from .grid import GridFlow, continues
 from .rhythm import Hand, fit_sheet
 from .transfer import Profile, slant as slant
 
@@ -440,7 +441,7 @@ def density(rows, start):
     return min(1.0, 21.6 / max(1.0, count - 1)), 1390
 
 
-def generate(text, refs, progress, seed, attempts=2, on_page=None):
+def generate(text, refs, progress, seed, attempts=2, on_page=None, *, paper=None):
     text = formulas.normalize(text)
     boxes = preflight(text)
     writer = Writer(refs, seed, attempts)
@@ -451,6 +452,7 @@ def generate(text, refs, progress, seed, attempts=2, on_page=None):
     page = []
     rhythm = getattr(refs, "rhythm", None)
     hand = Hand(rhythm, seed) if rhythm else None
+    grid = GridFlow(hand, seed) if hand and paper == "grid" else None
     baseline = hand.top if hand else 55
     bottom = 3
     warnings = []
@@ -467,7 +469,7 @@ def generate(text, refs, progress, seed, attempts=2, on_page=None):
                 raise ValueError("Разделите работу на части до 10 листов.")
             if hand:
                 spans = proof_rows[-len(heights) :]
-                scale = fit_sheet(page, spans)
+                scale = fit_sheet(page, spans, grid=bool(grid))
                 warnings.extend(
                     s["line"] for s, h in zip(spans, heights) if h * scale < 7
                 )
@@ -483,7 +485,7 @@ def generate(text, refs, progress, seed, attempts=2, on_page=None):
         bottom = 3
         page = []
 
-    def place(parts, center, indent, final=False):
+    def place(parts, center, indent, final=False, proof=None):
         nonlocal baseline, bottom
         if not parts:
             return
@@ -493,6 +495,11 @@ def generate(text, refs, progress, seed, attempts=2, on_page=None):
         if hand:
             original = parts
             left, height, pitch, slope = hand.row(center, indent, width, factor)
+            if grid:
+                slope *= 1.35
+                # Long lines end near the margin, never at one fixed column.
+                edge = grid.rng.uniform(778, 804)
+                height = min(height, (edge - left) / max(1, width))
             # Tilt the entire row together, including limits and fraction bars.
             parts = [p @ np.array([[1.0, slope], [0.0, 1.0]]) for p in parts]
             a = np.concatenate(parts)
@@ -536,16 +543,21 @@ def generate(text, refs, progress, seed, attempts=2, on_page=None):
                     raise ValueError("Разбейте длинную формулу.")
                 finish(i)
                 if hand:
-                    return place(original, center, indent, final)
+                    return place(original, center, indent, final, proof)
                 y = max(baseline, bottom + 2.8 - low[1] * height)
                 if y + high[1] * height > 1059:
                     raise ValueError("Разбейте длинную формулу.")
                 ink_row = contours(y)
+        source_line = proof["lines"][0] if proof else i + 1
         if height < 7 or y + low[1] * height < 1:
-            warnings.append(i + 1)
+            warnings.append(source_line)
+        if proof:
+            # Convert the gaps once, using the final fitted row height.
+            proof["spaces"] = [(idx, gap * height) for idx, gap in proof["spaces"]]
         proof_rows.append(
             dict(
-                line=i + 1,
+                line=source_line,
+                **(proof or {}),
                 page=len(pages) + 1,
                 start=len(page),
                 end=len(page) + len(parts),
@@ -566,9 +578,12 @@ def generate(text, refs, progress, seed, attempts=2, on_page=None):
             finish(i + 1)
             continue
         if not line:
-            baseline += 19
+            baseline += grid.blank() if grid else 19
             continue
         center = bool(re.fullmatch(r"(?:Задача\s*)?№\s*\d+\.?", line))
+        if grid and center and page and rows[i - 1].strip():
+            baseline += grid.blank()
+        tail = line
         parts = []
         x = 0
         previous = None
@@ -601,6 +616,14 @@ def generate(text, refs, progress, seed, attempts=2, on_page=None):
                 if cap < 1:
                     strokes = [p * cap for p in strokes]
                     a *= cap
+            if grid and not center:
+                tail = grid.push(
+                    strokes, a, math, word, i + 1, tail, baseline * factor / 1070
+                )
+                if grid.ready(factor):
+                    chunk, proof = grid.take(wrap=True)
+                    place(chunk, False, indent, proof=proof)
+                continue
             width = np.ptp(a[:, 0])
             gap = 0
             attached = not math and bool(re.match(r"^-[а-яёА-ЯЁ]", word))
@@ -630,6 +653,13 @@ def generate(text, refs, progress, seed, attempts=2, on_page=None):
             x += width
             if word not in ".,:;!?" or previous is None:
                 previous = (math, word)
+        if grid and not center:
+            if i + 1 < len(rows) and continues(raw, rows[i + 1]):
+                continue
+            if grid.pending:
+                chunk, proof = grid.take()
+                place(chunk, False, indent, proof=proof)
+            continue
         next_line = next((t.strip() for t in rows[i + 1 :] if t.strip()), "")
         place(parts, center, indent, final=next_line in ("", "---"))
     finish(len(rows))

@@ -92,7 +92,8 @@ class PreviewForExport(TestCase):
         key = "preview_test"
         pages = [[[[10.0, 10.0], [20.0, 20.0], [20.0, 10.0]]]] * 3
 
-        def generate(*args, on_page):
+        def generate(*args, on_page, paper):
+            self.assertEqual(paper, "grid")
             on_page(pages[:1])
             self.assertEqual(main.status(key)["ready"], 1)
             self.assertEqual(main.work(key, True)["pages"], pages[:1])
@@ -158,7 +159,8 @@ class PreviewForExport(TestCase):
             out = Path(folder) / "result.pdf"
             preview = out.with_suffix(".preview.pdf")
 
-            def generate(*args, on_page):
+            def generate(*args, on_page, paper):
+                self.assertEqual(paper, "grid")
                 pages = [[[[12, 34], [100, 200], [14, 58]]]] * 3
                 on_page(pages[:2])
                 self.assertTrue(preview.exists())
@@ -173,6 +175,8 @@ class PreviewForExport(TestCase):
                 "Проверка",
                 "--fragment",
                 str(Path(__file__)),
+                "--paper",
+                "grid",
                 "--size",
                 "letter",
             ]

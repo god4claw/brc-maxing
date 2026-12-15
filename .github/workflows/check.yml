@@ -22,4 +22,4 @@ jobs:
       - run: python brc.py doctor --device cpu
       - run: python brc.py test
       - run: python skills/brc-maxing/scripts/brc.py --device cpu render smoke.pdf --literal "Пусть дана матрица" --fragment .runtime/scrawler/examples/from_scan.png --both-inks
-      - run: python skills/brc-maxing/scripts/brc.py --device cpu render named.pdf --style georg --literal '$\frac{1}{2}+\frac{1}{2}=1$' --seed 701
+      - run: python skills/brc-maxing/scripts/brc.py --device cpu render named.pdf --style georg --paper grid --literal '$\frac{1}{2}+\frac{1}{2}=1$' --seed 701

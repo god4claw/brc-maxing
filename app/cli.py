@@ -263,7 +263,7 @@ def cli():
             )
         )
         result, warnings, extra = pen.generate(
-            solution, refs, log, seed, args.attempts, on_page=write_preview
+            solution, refs, log, seed, args.attempts, on_page=write_preview, paper=paper
         )
         extra["fragment"] = bool(args.fragment)
         if args.style:

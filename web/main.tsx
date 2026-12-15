@@ -64,7 +64,14 @@ type Work = Sample & {
     segments?: number;
     scripted?: number;
     repaired?: number;
-    proof_rows?: { line: number; page: number; start: number; end: number }[];
+    proof_rows?: {
+      line: number;
+      lines?: number[];
+      text?: string;
+      page: number;
+      start: number;
+      end: number;
+    }[];
     fragment?: boolean;
     style?: "georg";
     references?: number;
@@ -203,8 +210,9 @@ function Proof({
           Только строки для проверки ({doc.warnings.length})
         </label>
       )}
-      {rows.map(({ line, page, start, end }, i) => {
-        const flag = doc.warnings.includes(line);
+      {rows.map(({ line, lines: sources, text, page, start, end }, i) => {
+        const flag = (sources ?? [line]).find((n) => doc.warnings.includes(n));
+        const last = sources?.at(-1);
         if (only && !flag) return null;
         const paths = doc.pages[page - 1].slice(start, end);
         let x = Infinity,
@@ -222,12 +230,15 @@ function Proof({
           <article key={i} className={flag ? "flagged" : ""}>
             <div className="row">
               <strong>
-                Лист {page} · строка {line}
+                Лист {page} ·{" "}
+                {last && last !== line
+                  ? `строки ${line}–${last}`
+                  : `строка ${line}`}
                 {flag ? " · проверьте" : ""}
               </strong>
-              <button onClick={() => edit(line)}>К тексту</button>
+              <button onClick={() => edit(flag ?? line)}>К тексту</button>
             </div>
-            <p>{lines[line - 1]}</p>
+            <p>{text ?? lines[line - 1]}</p>
             <div className="proof-scroll">
               <svg
                 role="img"
@@ -1168,6 +1179,13 @@ function App() {
                   </button>
                 ))}
               </div>
+              {georg && paper === "grid" && (
+                <p>
+                  {doc.report?.style === "georg" && doc.report.paper !== "grid"
+                    ? "Сейчас изменился только фон. Оформите текст заново для переноса слов по ширине листа."
+                    : "Длинные строки переносятся по ширине листа. Разделяйте абзацы пустой строкой."}
+                </p>
+              )}
             </fieldset>
             {doc.report?.engine?.startsWith("stroke-") ? (
               <p className="used">
@@ -1495,7 +1513,7 @@ function App() {
                       setPersonal(true);
                       setOutlines(false);
                       setContext(false);
-                      setPaper("plain");
+                      setPaper(localStorage.paper || "plain");
                       setInk("black");
                       setAttempts(6);
                       change(null);

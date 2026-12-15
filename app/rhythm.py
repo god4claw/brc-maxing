@@ -126,9 +126,10 @@ class Hand:
         return result
 
 
-def fit_sheet(page, spans):
+def fit_sheet(page, spans, *, grid=False):
     """Fit a packed sheet before its preview is published. Preserve row anchors
     and aspect ratios. Only take surplus white space between ink envelopes."""
+    gaps = [s.pop("spaces", ()) for s in spans]
     groups = [page[s["start"] : s["end"]] for s in spans]
     bottom = max(max(p[1] for p in path) for path in groups[-1])
     if bottom <= 1056:
@@ -137,12 +138,17 @@ def fit_sheet(page, spans):
     starts = np.array([a.min(0) for a in points])
     ends = np.array([a[:, 1].max() for a in points])
     spare = np.maximum(0.0, starts[1:, 1] - ends[:-1] - 6.0)
-    remove = min((bottom - 1056) / max(spare.sum(), 0.001), 0.55)
+    remove = min((bottom - 1056) / max(spare.sum(), 0.001), 0.80 if grid else 0.55)
     shifts = np.r_[0.0, np.cumsum(spare) * remove]
     scale = 1056 / (bottom - shifts[-1])
-    for span, row, (left, _), shift in zip(spans, groups, starts, shifts):
+    for span, row, (left, _), shift, spaces in zip(spans, groups, starts, shifts, gaps):
         offset = np.array([left * (1 - scale), -shift * scale])
-        page[span["start"] : span["end"]] = [
-            (np.asarray(path) * scale + offset).round(2).tolist() for path in row
-        ]
+        # On squared paper retain the measured space between words even
+        # when the glyphs have to shrink. Never stretch a word or formula.
+        restore = dict(spaces)
+        for i, path in enumerate(row):
+            offset[0] += restore.get(i, 0) * (1 - scale)
+            page[span["start"] + i] = (
+                (np.asarray(path) * scale + offset).round(2).tolist()
+            )
     return scale

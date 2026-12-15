@@ -88,7 +88,7 @@ class InkQuality(TestCase):
                 "--both-inks",
             ]
 
-            def generate(*args, on_page):
+            def generate(*args, on_page, paper):
                 pages = [[[[10, 10], [150, 10], [150, 50], [10, 50]]]] * 3
                 on_page(pages[:2])
                 self.assertTrue(blue.exists() and black.exists())

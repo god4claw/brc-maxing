@@ -319,7 +319,7 @@ def run(
             if not style:
                 refs = pen.select(refs)
             pages, warnings, extra = pen.generate(
-                solution, refs, progress, seed, attempts, on_page=publish
+                solution, refs, progress, seed, attempts, on_page=publish, paper=paper
             )
             extra["fragment"] = fragment is not None
             if style:
