@@ -5,6 +5,7 @@ Run from the repo root with python -m training.fit_script labels.json base.pt ou
 """
 
 import argparse
+from collections import defaultdict
 import json
 from pathlib import Path
 
@@ -13,16 +14,26 @@ import numpy as np
 import torch
 
 from training.fit_glyphs import basis
-from training.script_prior import priors
+from training.script_prior import notebook_priors, priors
 
 
 def observations(manifest):
+    page = previous = None
     for image, text, base, height, edges in json.loads(
         manifest.read_text(encoding="utf-8")
     ):
         if len(edges) != len(text) + 1 or min(np.diff(edges)) <= 0 or height <= 0:
             raise ValueError(f"Bad alignment: {text}")
-        page = cv2.imdecode(np.fromfile(manifest.parent / image, dtype=np.uint8), 0)
+        if image != previous:
+            page = cv2.imdecode(np.fromfile(manifest.parent / image, dtype=np.uint8), 0)
+            previous = image
+        if (
+            page is None
+            or edges[0] < 0
+            or edges[-1] > page.shape[1]
+            or not 0 <= base < page.shape[0]
+        ):
+            raise ValueError(f"Bad page or bounds: {image} {text}")
         for char, left, right in zip(text, edges, edges[1:]):
             # Only include the band occupied by this letter, excluding nearby rows.
             top = max(
@@ -32,16 +43,16 @@ def observations(manifest):
                     - height
                     * (
                         2.5
-                        if char in "бв" or char.isupper() or char.isdigit()
+                        if char in "бвёй" or char.isupper() or char.isdigit()
                         else 1.33
                     )
                 ),
             )
-            bottom = round(base + height * (1.55 if char in "друфц" else 0.28))
+            bottom = round(base + height * (1.55 if char in "друфцщз" else 0.28))
             crop = page[top:bottom, left:right]
             y, x = np.nonzero(crop < 150)
             if len(x) < 8:
-                raise ValueError(f"No ink for {char}")
+                raise ValueError(f"No ink for {char} in {text} ({image})")
             yield (
                 char,
                 torch.tensor(
@@ -116,16 +127,44 @@ def fit(paths, samples, steps):
     )
 
 
-def train(manifest, base, dest, steps=110):
+def calibrate(atlas, modes, manifest):
+    """Fit pen advances, shrinking sparse estimates toward the writer median."""
+    widths = defaultdict(list)
+    for _, word, _, height, bounds in json.loads(manifest.read_text(encoding="utf-8")):
+        for c, width in zip(word, np.diff(bounds), strict=True):
+            if c.islower():
+                widths[c].append(width / height)
+    if not widths:
+        raise ValueError("Need lowercase samples for notebook spacing")
+    spans = {c: np.ptp(np.concatenate(paths)[:, 0]) for c, paths in atlas.items()}
+    ratios = [w / spans[c] for c in widths for w in widths[c]]
+    centre = np.clip(np.median(ratios), 0.78, 1.12)
+    for c in atlas:
+        if not c.islower():
+            continue
+        values = widths[c]
+        # Allow for nib clearance between letters. Do not squeeze a loop
+        # on the evidence of a single, poorly aligned observation.
+        measured = np.median(values) / spans[c] if values else centre
+        gain = (measured * len(values) + 6 * centre) / (len(values) + 6)
+        gain = np.clip(gain * 0.92, 0.72, 1.08)
+        atlas[c] = [np.asarray(p) * [gain, 1] for p in atlas[c]]
+        modes[c][:, 0] *= gain
+        np.clip(modes[c], -0.105, 0.105, out=modes[c])
+
+
+def train(manifest, base, dest, steps=110, notebook=False):
     annotated = {}
     for ch, ink in observations(manifest):
         annotated.setdefault(ch, []).append(ink)
-    atlas = priors()
+    atlas = notebook_priors() if notebook else priors()
     errors = []
     modes = {c: np.zeros_like(np.concatenate(val)) for c, val in atlas.items()}
     for ch, data in annotated.items():
         modes[ch], atlas[ch], start, end = fit(atlas[ch], data, steps)
         errors.append((start, end))
+    if notebook:
+        calibrate(atlas, modes, manifest)
     rows = [
         [ord(c), int(i == 0), x, y]
         for c, paths in atlas.items()
@@ -133,6 +172,9 @@ def train(manifest, base, dest, steps=110):
         for i, (x, y) in enumerate(path)
     ]
     state = torch.load(base, weights_only=True, map_location="cpu")
+    state.pop("notebook", None)
+    if notebook:
+        state["notebook"] = torch.tensor(1)
     # Share digit geometry with the mathematical compositor. Its coordinates
     # are normalised by glyph height rather than by lowercase height.
     if "math" in state:
@@ -168,6 +210,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     for arg in ("manifest", "base", "dest"):
         parser.add_argument(arg, type=Path)
+    parser.add_argument("--notebook", action="store_true")
     args = parser.parse_args()
     torch.set_num_threads(1)
-    train(args.manifest, args.base, args.dest)
+    train(args.manifest, args.base, args.dest, notebook=args.notebook)

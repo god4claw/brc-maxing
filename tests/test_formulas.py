@@ -58,8 +58,8 @@ $\frac{1}{2}$"""
 
     def test_curves_and_coherent_variants(self):
         style = styles.load("georg")
-        self.assertEqual(len(style.curves), 43)
-        self.assertTrue(set("0123456789") <= style.curves.keys())
+        self.assertEqual(len(style.curves), 45)
+        self.assertTrue(set("0123456789G∫xd") <= style.curves.keys())
         writer = object.__new__(GeorgFormula)
         writer.curves = style.curves
         samples = writer._variants(
@@ -92,3 +92,12 @@ $\frac{1}{2}$"""
             self.assertFalse(writer._loop_l)
             self.assertFalse(writer._compose_layout([{"c": "6C"}, {"c": "6E"}], rng))
             self.assertTrue(writer._compose_layout([{"c": "2113"}], rng))
+
+    def test_modular_equivalence_has_three_distinct_bars(self):
+        writer = object.__new__(GeorgFormula)
+        writer.curves = styles.load("georg").curves
+        for sample in writer._variants(["≡"] * 20, np.random.default_rng(42)):
+            bars = [np.asarray(s) for s in sample["strokes"]]
+            self.assertEqual(len(bars), 3)
+            for a, b in zip(bars, bars[1:]):
+                self.assertLess(a[:, 1].max(), b[:, 1].min())

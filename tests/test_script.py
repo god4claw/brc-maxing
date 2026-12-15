@@ -18,7 +18,7 @@ class Script(TestCase):
         self.assertEqual(
             set(self.style.script), set(alphabet + alphabet.upper() + "0123456789")
         )
-        self.assertEqual(len(self.style.observed), 34)
+        self.assertEqual(len(self.style.observed), 44)
         for c, paths in self.style.script.items():
             modes = self.style.variation[c]
             self.assertEqual(list(map(len, paths)), list(map(len, modes)))
@@ -100,3 +100,28 @@ class Script(TestCase):
             formulas.canonical(r"\arctg x"), r"\operatorname{a\,r\,c\,t\,g} x"
         )
         self.assertEqual(formulas.canonical(r"\cosh y"), r"\cosh y")
+
+    def test_notebook_connections_respect_word_boundaries(self):
+        self.assertTrue(self.style.flow)
+        self.assertTrue(set("гзйкхьэюёТ") <= self.style.observed)
+        for word in ("е е", "а,и", "о о", "п.р", "е-и"):
+            for seed in range(10):
+                _, _, joins = script.render(
+                    self.style.script, word, 2, seed, 3, self.style.variation, flow=True
+                )
+                self.assertEqual(joins, 0)
+        for seed in range(10):
+            score, paths, _ = script.render(
+                self.style.script,
+                "подгруппу рассмотрим",
+                2,
+                seed,
+                6,
+                self.style.variation,
+                flow=True,
+            )
+            self.assertLess(score, 1)
+            for path in paths:
+                self.assertLessEqual(
+                    np.linalg.norm(np.diff(path, axis=0), axis=1).max(), 0.130001
+                )

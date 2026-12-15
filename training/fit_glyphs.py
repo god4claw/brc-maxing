@@ -65,13 +65,35 @@ def train(manifest, source, target):
     # Each source image stays local. Only fitted parameters are exported.
     state = torch.load(source, map_location="cpu", weights_only=True)
     records = json.loads(manifest.read_text(encoding="utf-8"))
-    rows = []
+    rows = [
+        row
+        for row in state.get("math", torch.empty(0, 4)).tolist()
+        if chr(int(row[0])) not in records
+    ]
     for char, record in records.items():
-        page = cv2.imdecode(
-            np.fromfile(manifest.parent / record["image"], dtype=np.uint8), 0
-        )
-        left, t, r, b = record["box"]
-        curves = fit(page[t:b, left:r], record["strokes"])
+        samples = record.get("samples", [record])
+        if not samples or len(char) != 1:
+            raise ValueError(f"Bad glyph: {char}")
+        fitted = []
+        for sample in samples:
+            page = cv2.imdecode(
+                np.fromfile(manifest.parent / sample["image"], dtype=np.uint8), 0
+            )
+            left, t, r, b = sample["box"]
+            if page is None or not (
+                0 <= left < r <= page.shape[1] and 0 <= t < b <= page.shape[0]
+            ):
+                raise ValueError(f"Bad box for {char}")
+            crop = page[t:b, left:r]
+            if len(samples) > 1:
+                # Reject isolated grid remnants on close-up, single-pen samples.
+                _, labels, stats, _ = cv2.connectedComponentsWithStats(
+                    (crop < 170).astype(np.uint8)
+                )
+                cutoff = max(3, (crop < 170).sum() * 0.045)
+                crop = np.where(stats[labels, cv2.CC_STAT_AREA] >= cutoff, crop, 255)
+            fitted.append(fit(crop, record["strokes"]))
+        curves = [np.median(part, axis=0) for part in zip(*fitted, strict=True)]
         for curve in curves:
             rows.extend(
                 [ord(char), int(i == 0), float(x), float(y)]

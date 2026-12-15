@@ -91,11 +91,23 @@ def glyph(curves, rng, tilt, pace, base, mode=None):
     return result
 
 
-def line(atlas, text, spacing, rng, variation):
+def clearance(left, right):
+    """Room at the same pen height, allowing overhangs above and below."""
+    a = left[left[:, 0] > left[:, 0].max() - 0.28]
+    b = right[right[:, 0] < right[:, 0].min() + 0.28]
+    paired = np.abs(a[:, None, 1] - b[None, :, 1]) < 0.14
+    if not paired.any():
+        return 0.16
+    inset = (a[:, 0].max() - a[:, 0])[:, None] + (b[:, 0] - b[:, 0].min())
+    return min(0.16, float(inset[paired].min()))
+
+
+def line(atlas, text, spacing, rng, variation, flow=False):
     paths = []
     joins = 0
     x = 0.0
     prev = ""
+    previous = None
     tilt, pace, level = 0.0, 1.0, 0.0
     for c in text:
         if c.isspace():
@@ -125,21 +137,27 @@ def line(atlas, text, spacing, rng, variation):
         # descender, crossbar, lifted accent or start of another word.
         connect = (
             prev
-            and prev in "аевиклмнпсучшюС"
-            and c in "аебвдиолмпсучш"
-            and len(letter) == 1
+            and prev in ("абвгдеиклмнпсучштС" if flow else "аевиклмнпсучшюС")
+            and c in ("абвгдезиклмнопрстуфхчшыьэя" if flow else "аебвдиолмпсучш")
+            and (flow or len(letter) == 1)
             and len(paths[-1]) >= 6
-            and rng.random() < 0.78
+            and rng.random() < (0.90 if flow else 0.78)
         )
         if connect:
             gap = rng.uniform(-0.025, 0.08)
+        if flow and prev.islower() and c.islower():
+            gap = (
+                rng.uniform(0.015, 0.065) if connect else rng.uniform(0.072, 0.14)
+            ) - clearance(previous, pts)
+        offset = x - pts[:, 0].min() + gap
         for p in letter:
-            p[:, 0] += x - pts[:, 0].min() + gap
+            p[:, 0] += offset
+        previous = pts
         if connect:
             start, end = paths[-1][-1], letter[0][0]
             if -0.42 < start[1] < 0.31 and start[0] > x - 0.18:
                 dx, dy = end - start
-                if 0.025 < dx < 0.52 and -0.6 < dy < 0.14:
+                if len(letter) == 1 and 0.025 < dx < 0.52 and -0.6 < dy < 0.14:
                     bridge = smooth(
                         np.stack(
                             [start, start + [0.35 * dx, 0], end - [0.24 * dx, 0], end]
@@ -147,6 +165,26 @@ def line(atlas, text, spacing, rng, variation):
                     )
                     paths[-1] = np.vstack([paths[-1], bridge[1:-1], letter.pop(0)])
                     joins += 1
+                elif flow:
+                    # Meet the first visible edge, not the far side of a loop.
+                    rim = letter[0]
+                    diff = rim - start
+                    near = (
+                        (diff[:, 0] > 0.015)
+                        & (diff[:, 0] < 0.38)
+                        & (diff[:, 1] > -0.5)
+                        & (diff[:, 1] < 0.12)
+                    )
+                    if near.any():
+                        candidates = rim[near]
+                        target = candidates[
+                            np.argmin(np.linalg.norm(candidates - start, axis=1))
+                        ]
+                        if target[0] < rim[:, 0].min() + 0.23:
+                            mid = start + [0.54 * (target[0] - start[0]), 0]
+                            tail = smooth(np.stack([start, mid, target]))
+                            paths[-1] = np.vstack([paths[-1], tail[1:]])
+                            joins += 1
                 elif dx > 0.16:
                     # For a loop that starts on the right, carry the tail to
                     # its left rim, lift the nib, then begin the loop.
@@ -180,13 +218,13 @@ def supported(atlas, text):
     )
 
 
-def render(atlas, text, spacing, seed, attempts, variation=None):
+def render(atlas, text, spacing, seed, attempts, variation=None, *, flow=False):
     if not supported(atlas, text):
         return None
     rng = np.random.default_rng(seed)
     best = None
     for _ in range(attempts):
-        paths, joins = line(atlas, text, spacing, rng, variation or {})
+        paths, joins = line(atlas, text, spacing, rng, variation or {}, flow)
         score = evaluate(paths, text)
         if best is None or score < best[0]:
             best = (score, paths, joins)

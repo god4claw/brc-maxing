@@ -239,6 +239,7 @@ class Writer:
                 self.seed + self.calls + 1,
                 self.attempts,
                 self.refs.variation,
+                flow=self.refs.flow,
             )
             if result is not None:
                 score, paths, joins = result

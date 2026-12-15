@@ -94,3 +94,26 @@ def priors():
         if c.upper() not in result:
             result[c.upper()] = [v * [1.45, 1.88] for v in result[c]]
     return result
+
+
+def notebook_priors():
+    """Alternative pen order for a narrow cursive hand with long descenders."""
+    atlas = priors()
+    shapes = {
+        "д": "8 -7 6 -10 2 -10 0 -7 0 -2 3 0 7 -3 8 -8 7 -10 7 -7 9 2 10 10 8 14 5 14 4 11 4 7 6 3 11 -1",
+        "г": "0 -7 2 -10 5 -10 5 -6 3 -2 5 0 10 -1",
+        "у": "0 -9 0 -4 1 -1 4 0 8 -6 9 -10 8 -8 8 -4 10 6 10 13 7 15 3 12 1 9 4 5 11 0",
+        "п": "0 -7 0 -10 1 -9 2 -1 2 -5 5 -10 8 -10 9 -7 9 -2 11 0",
+        "р": "0 -7 1 -3 1 10 0 15 0 8 1 -5 3 -10 6 -10 9 -6 9 -2 6 0 3 -2",
+        "т": "1 -8 0 -10 4 -11 11 -10 13 -10 / 5 -10 6 -5 7 -1 9 0",
+        "и": "0 -9 0 -3 1 0 4 0 9 -6 10 -11 9 -6 9 -2 10 0 13 -1",
+        "а": "7 -8 5 -10 2 -9 0 -5 0 -1 3 0 7 -4 8 -10 7 -8 8 -2 10 0 12 -1",
+        "з": "0 -8 3 -11 6 -10 7 -6 3 -3 5 -5 8 -4 10 4 8 10 5 13 1 11 0 8",
+        "о": "3 -8 6 -10 9 -8 10 -5 8 -1 4 0 1 -1 0 -5 2 -9 5 -10 7 -10",
+    }
+    for c, spec in shapes.items():
+        atlas[c] = [
+            np.fromstring(line.strip(), sep=" ").reshape(-1, 2) / 10
+            for line in spec.split("/")
+        ]
+    return atlas

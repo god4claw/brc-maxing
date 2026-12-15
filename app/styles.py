@@ -53,6 +53,10 @@ class Style:
     def __init__(self, path, name):
         self.name = name
         state = torch.load(path, map_location="cpu", weights_only=True)
+        flag = state.pop("notebook", torch.tensor(0))
+        if flag.ndim != 0 or flag.item() not in (0, 1):
+            raise ValueError("Повреждён режим соединения букв.")
+        self.flow = bool(flag.item())
         self.curves = unpack(state.pop("math")) if "math" in state else {}
         script = state.pop("script", None)
         self.script = unpack(script) if script is not None else {}
