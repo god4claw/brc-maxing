@@ -2,10 +2,13 @@
 
 from pathlib import Path
 import argparse
+import hashlib
 import os
 import shutil
 import subprocess
 import sys
+import tarfile
+import tempfile
 
 ROOT = Path(__file__).resolve().parent
 WIN = os.name == "nt"
@@ -16,6 +19,35 @@ SHA = "ed97ff135c8aee81236265cba5a3ec783ee60fab"
 
 def run(*cmd, cwd=ROOT):
     subprocess.run([str(x) for x in cmd], cwd=cwd, check=True)
+
+
+def mac_source():
+    """The /usr/bin/git stub on a new Mac requires developer tools."""
+    stamp = BASE / ".brc-revision"
+    if BASE.exists():
+        if stamp.is_file() and stamp.read_text().strip() == SHA:
+            return
+        sys.exit(f"Проверьте версию Scrawler в {BASE}. Папка не изменена.")
+    BASE.parent.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=BASE.parent) as tmp:
+        bundle = Path(tmp) / "source.tar.gz"
+        run(
+            "curl",
+            "-fsSL",
+            "--retry",
+            "3",
+            f"https://codeload.github.com/Levos06/Scrawler-open/tar.gz/{SHA}",
+            "-o",
+            bundle,
+        )
+        expected = "8c8d0bad9ad22b8fafcae66ebce805fa288f6eab53e09906fabc23de127555ee"
+        if hashlib.sha256(bundle.read_bytes()).hexdigest() != expected:
+            sys.exit("Не совпала контрольная сумма исходников Scrawler.")
+        with tarfile.open(bundle) as archive:
+            archive.extractall(tmp, filter="data")
+        src = Path(tmp) / f"Scrawler-open-{SHA}"
+        (src / stamp.name).write_text(SHA)
+        src.rename(BASE)
 
 
 def repair_math():
@@ -33,31 +65,7 @@ def repair_math():
     run(npm, "ci", "--ignore-scripts", "--no-audit", "--no-fund", cwd=folder)
 
 
-def install(cuda=False):
-    if sys.version_info[:2] != (3, 12):
-        sys.exit("Запустите установку с Python 3.12.")
-    for tool in ("git", "node", "npm", "curl"):
-        if not shutil.which(tool):
-            sys.exit(f"Для установки нужен {tool}.")
-    npm = shutil.which("npm")
-    run(sys.executable, "-m", "venv", ROOT / ".venv")
-    pip = [PY, "-m", "pip", "install"]
-    if cuda:
-        if sys.platform not in ("linux", "win32"):
-            sys.exit(
-                "CUDA поддерживается на Windows и Linux. Для Apple Silicon запустите обычную установку."
-            )
-        run(
-            *pip,
-            "torch==2.14.1+cu126",
-            "--index-url",
-            "https://download.pytorch.org/whl/cu126",
-        )
-    elif sys.platform in ("linux", "win32"):
-        run(
-            *pip, "torch>=2.7,<3", "--index-url", "https://download.pytorch.org/whl/cpu"
-        )
-    run(*pip, "-r", "requirements.txt")
+def git_source():
     if not (BASE / ".git").is_dir():
         run("git", "init", BASE)
     if subprocess.run(
@@ -82,6 +90,41 @@ def install(cuda=False):
         sys.exit(
             "Версия Scrawler отличается. Сохраните изменения и переместите .runtime/scrawler перед установкой."
         )
+
+
+def install(cuda=False):
+    if sys.version_info[:2] != (3, 12):
+        sys.exit("Запустите установку с Python 3.12.")
+    use_archive = sys.platform == "darwin" and not (BASE / ".git").is_dir()
+    tools = ["node", "npm", "curl"]
+    if not use_archive:
+        tools.append("git")
+    for tool in tools:
+        if not shutil.which(tool):
+            sys.exit(f"Для установки нужен {tool}.")
+    npm = shutil.which("npm")
+    run(sys.executable, "-m", "venv", ROOT / ".venv")
+    pip = [PY, "-m", "pip", "install"]
+    if cuda:
+        if sys.platform not in ("linux", "win32"):
+            sys.exit(
+                "CUDA поддерживается на Windows и Linux. Для Apple Silicon запустите обычную установку."
+            )
+        run(
+            *pip,
+            "torch==2.14.1+cu126",
+            "--index-url",
+            "https://download.pytorch.org/whl/cu126",
+        )
+    elif sys.platform in ("linux", "win32"):
+        run(
+            *pip, "torch>=2.7,<3", "--index-url", "https://download.pytorch.org/whl/cpu"
+        )
+    run(*pip, "-r", "requirements.txt")
+    if use_archive:
+        mac_source()
+    else:
+        git_source()
     # Pin patched XML dependencies in the generated runtime.
     repair_math()
     run(npm, "ci", "--ignore-scripts", "--no-audit", "--no-fund")
@@ -91,7 +134,7 @@ def install(cuda=False):
 
 
 def link_skill(host):
-    src = ROOT / "skills/brc-maxing"
+    src = (ROOT / "skills/brc-maxing").resolve()
     dest = (
         Path.home() / (".codex" if host == "codex" else ".claude") / "skills" / src.name
     )
@@ -100,7 +143,23 @@ def link_skill(host):
         print(dest)
         return
     if os.path.lexists(dest):
-        sys.exit(f"Уже есть другой навык по пути {dest}")
+        target = dest.resolve()
+        if (
+            dest.is_symlink()
+            and target.parts[-2:] == ("skills", src.name)
+            and (not target.exists() or (target.parent.parent / "brc.py").is_file())
+        ):
+            # A previous ZIP may have been moved or replaced. Switch only
+            # the named skill link, leaving the old checkout untouched.
+            with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
+                link = Path(tmp) / src.name
+                link.symlink_to(src, target_is_directory=True)
+                link.replace(dest)
+            print(f"Обновлена ссылка {dest} → {src}")
+            return
+        sys.exit(
+            f"Уже есть другой навык по пути {dest}. Папка сохранена. Откройте {src / 'SKILL.md'} напрямую."
+        )
     if WIN:
         run("cmd.exe", "/d", "/c", "mklink", "/J", dest, src)
     else:
@@ -109,6 +168,9 @@ def link_skill(host):
 
 
 def main():
+    node = ROOT / ".runtime/node/bin"
+    if sys.platform == "darwin" and (node / "node").is_file():
+        os.environ["PATH"] = str(node) + os.pathsep + os.environ.get("PATH", "")
     parser = argparse.ArgumentParser()
     subs = parser.add_subparsers(dest="command", required=True)
     subs.add_parser("repair-math")

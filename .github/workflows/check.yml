@@ -23,3 +23,17 @@ jobs:
       - run: python brc.py test
       - run: python skills/brc-maxing/scripts/brc.py --device cpu render smoke.pdf --literal "Пусть дана матрица" --fragment .runtime/scrawler/examples/from_scan.png --both-inks
       - run: python skills/brc-maxing/scripts/brc.py --device cpu render named.pdf --style georg --paper grid --literal '$\frac{1}{2}+\frac{1}{2}=1$' --seed 701
+
+  apple-silicon:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install and verify georg through the Codex and Claude skill links
+        run: |
+          export HOME="$RUNNER_TEMP/Skill home"
+          mkdir -p "$HOME"
+          bash scripts/setup-mac.sh codex
+          .venv/bin/python brc.py skill claude
+          .venv/bin/python scripts/check-georg.py "$HOME/.claude/skills/brc-maxing/scripts/brc"
+          .venv/bin/python brc.py test --device cpu

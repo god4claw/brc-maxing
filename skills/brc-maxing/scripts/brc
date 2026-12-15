@@ -1,0 +1,12 @@
+#!/bin/bash
+# Keep the caller's directory. Resolve the symlink made by brc.py skill.
+set -eu
+here=$(cd -P "$(dirname "$0")" && pwd)
+python="$here/../../../.venv/bin/python"
+if [[ ! -x "$python" ]]; then
+  echo "Не найдено окружение проекта. На Mac с Apple Silicon запустите bash scripts/setup-mac.sh codex или claude из репозитория." >&2
+  exit 1
+fi
+unset PYTHONHOME PYTHONPATH
+export PATH="$here/../../../.runtime/node/bin:$PATH:/opt/homebrew/bin:/usr/local/bin"
+exec "$python" "$here/brc.py" "$@"

@@ -38,8 +38,15 @@ if __name__ == "__main__":
     paths[root / "models/joins-v1.pt"] = (
         "b67a14fc250b453a50092784554104069af05f7cc7eba0e4e3ba3032d9cb244a"
     )
+    paths[root / "models/georg.pt"] = (
+        "953c1650d887df1fbff6e80e779e3c388720163e98d857566559f8fd63d913b3"
+    )
     for f, sha in paths.items():
-        if not f.exists() or hashlib.sha256(f.read_bytes()).hexdigest() != sha:
+        if not f.is_file():
+            raise SystemExit(f"Не найден файл {f}. Проверьте установку проекта.")
+        with f.open("rb") as fh:
+            digest = hashlib.file_digest(fh, "sha256").hexdigest()
+        if digest != sha:
             raise SystemExit(f"Проверьте установку файла {f}")
     from . import ink
     from .joins import network

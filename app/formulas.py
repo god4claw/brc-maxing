@@ -45,6 +45,9 @@ def canonical(tex):
 
 
 def _node():
+    bundled = MODEL.parent / "node/bin/node"
+    if bundled.is_file():
+        return str(bundled)
     path = shutil.which("node")
     if path:
         return path
