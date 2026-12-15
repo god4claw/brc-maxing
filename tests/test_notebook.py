@@ -59,6 +59,7 @@ class Notebook(TestCase):
             )
             saved = Style(root / "fit.pt", "test")
             self.assertTrue(saved.flow)
+            self.assertIsNone(saved.rhythm)
             self.assertEqual(saved.observed, {"г"})
             samples = [{"image": "ink.png", "box": [10, 8, 34, 45]}] * 2
             manifest.write_text(

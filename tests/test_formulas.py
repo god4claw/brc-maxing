@@ -58,8 +58,8 @@ $\frac{1}{2}$"""
 
     def test_curves_and_coherent_variants(self):
         style = styles.load("georg")
-        self.assertEqual(len(style.curves), 45)
-        self.assertTrue(set("0123456789G∫xd") <= style.curves.keys())
+        self.assertEqual(len(style.curves), 46)
+        self.assertTrue(set("0123456789G∫xdξ") <= style.curves.keys())
         writer = object.__new__(GeorgFormula)
         writer.curves = style.curves
         samples = writer._variants(
@@ -69,6 +69,19 @@ $\frac{1}{2}$"""
         self.assertNotEqual(samples[0], samples[6])
         for q in samples:
             self.assertTrue(np.isfinite(np.concatenate(q["strokes"])).all())
+
+    def test_xi_loop_has_room_only_on_the_baseline(self):
+        writer = object.__new__(GeorgFormula)
+        writer.curves = styles.load("georg").curves
+        for height, extra, expand in [
+            (909, [], True),
+            (580, [], False),
+            (909, [dict(c="BAR", bbox=[0, 50, 700, 70])], False),
+            (909, [dict(c="31", bbox=[200, 1000, 350, 1200])], False),
+        ]:
+            xi = dict(c="1D709", bbox=[0, 0, 400, height])
+            writer._calibrate([xi, *extra])
+            self.assertEqual(xi["bbox"][3] > height, expand)
 
     def test_layout_cache_is_not_mutated(self):
         writer = object.__new__(GeorgFormula)

@@ -4,6 +4,7 @@ import re
 import numpy as np
 from . import ink, nib, styles, formulas, legibility
 from .nib import outline as outline
+from .rhythm import Hand, fit_sheet
 from .transfer import Profile, slant as slant
 
 
@@ -419,6 +420,26 @@ def fit_last_row(page, spans, row):
     return True
 
 
+def tokens(line, separate):
+    for math, text in chunks(line):
+        if not separate or math:
+            yield math, text
+        else:
+            yield from ((False, w) for w in text.split())
+
+
+def density(rows, start):
+    """Leave room for descenders on deliberately packed sheets."""
+    count = 0.0
+    for row in rows[start:]:
+        if row.strip() == "---":
+            break
+        count += 1 if row.strip() else 0.5
+        if count > 27:
+            return 1.0, 1059
+    return min(1.0, 21.6 / max(1.0, count - 1)), 1390
+
+
 def generate(text, refs, progress, seed, attempts=2, on_page=None):
     text = formulas.normalize(text)
     boxes = preflight(text)
@@ -428,21 +449,37 @@ def generate(text, refs, progress, seed, attempts=2, on_page=None):
     rng = writer.rng
     pages = []
     page = []
-    baseline = 55
+    rhythm = getattr(refs, "rhythm", None)
+    hand = Hand(rhythm, seed) if rhythm else None
+    baseline = hand.top if hand else 55
     bottom = 3
     warnings = []
     proof_rows = []
     rows = text.strip().splitlines()
 
-    def finish():
-        nonlocal page, baseline, bottom
+    factor, limit = density(rows, 0) if hand else (1.0, 1059)
+    heights = []
+
+    def finish(start):
+        nonlocal page, baseline, bottom, factor, limit
         if page:
             if len(pages) >= 10:
                 raise ValueError("Разделите работу на части до 10 листов.")
+            if hand:
+                spans = proof_rows[-len(heights) :]
+                scale = fit_sheet(page, spans)
+                warnings.extend(
+                    s["line"] for s, h in zip(spans, heights) if h * scale < 7
+                )
+                heights.clear()
             pages.append(page)
             if on_page and len(pages) <= 2:
                 on_page(pages.copy())
         baseline = 36
+        if hand:
+            hand.new_page()
+            baseline = hand.top
+            factor, limit = density(rows, start)
         bottom = 3
         page = []
 
@@ -452,29 +489,54 @@ def generate(text, refs, progress, seed, attempts=2, on_page=None):
             return
         a = np.concatenate(parts)
         low, high = a.min(0), a.max(0)
-        left = rng.uniform(26, 46) + (36 if indent else 0)
-        height = min(rng.uniform(9.2, 9.85), (803 - left) / max(1, high[0] - low[0]))
-        if center:
-            left = (827 - (high[0] - low[0]) * height) / 2 + rng.uniform(-24, 10)
+        width = high[0] - low[0]
+        if hand:
+            original = parts
+            left, height, pitch, slope = hand.row(center, indent, width, factor)
+            # Tilt the entire row together, including limits and fraction bars.
+            parts = [p @ np.array([[1.0, slope], [0.0, 1.0]]) for p in parts]
+            a = np.concatenate(parts)
+            low, high = a.min(0), a.max(0)
+        else:
+            left = rng.uniform(26, 46) + (36 if indent else 0)
+            height = min(rng.uniform(9.2, 9.85), (803 - left) / max(1, width))
+            if center:
+                left = (827 - width * height) / 2 + rng.uniform(-24, 10)
         y = max(baseline, bottom + 2.8 - low[1] * height)
         if height < 5.4:
             raise ValueError("Разбейте длинную формулу.")
         # A compressed row needs a finer pen to keep the counters of letters open.
         scale = weight * np.clip(height / 9.45, 0.76, 1.02)
 
+        if hand:
+            scale = weight * np.clip(height / 9.9, 0.76, 1.55)
+
+        def pressure(path):
+            if not hand:
+                return scale
+            # A slow change of pressure along the line, without extra strokes.
+            phase = path[0, 0] * 0.64 + i * 1.7 + left * 0.1
+            return scale * (1 + 0.068 * np.sin(phase))
+
         def contours(y):
             return [
-                outline((path - [low[0], 0]) * height + [left, y], scale)
+                outline((path - [low[0], 0]) * height + [left, y], pressure(path))
                 .round(2)
                 .tolist()
                 for path in parts
             ]
 
         ink_row = contours(y)
-        if y + high[1] * height > 1059 or (center and y > 982):
+        if y + high[1] * height > limit or (center and y > limit - 77):
             spans = [s for s in proof_rows if s["page"] == len(pages) + 1]
-            if not (final and not center and fit_last_row(page, spans, ink_row)):
-                finish()
+            if hand or not (
+                final and not center and fit_last_row(page, spans, ink_row)
+            ):
+                if not page:
+                    raise ValueError("Разбейте длинную формулу.")
+                finish(i)
+                if hand:
+                    return place(original, center, indent, final)
                 y = max(baseline, bottom + 2.8 - low[1] * height)
                 if y + high[1] * height > 1059:
                     raise ValueError("Разбейте длинную формулу.")
@@ -491,13 +553,17 @@ def generate(text, refs, progress, seed, attempts=2, on_page=None):
         )
         page.extend(ink_row)
         bottom = y + high[1] * height
-        baseline = max(baseline + 38.3, y + 33)
+        if hand:
+            heights.append(height)
+            baseline = max(baseline + pitch, y + 30)
+        else:
+            baseline = max(baseline + 38.3, y + 33)
 
     for i, raw in enumerate(rows):
         progress(f"Пишу по образцу · {i + 1} из {len(rows)}")
         line = raw.strip()
         if line == "---":
-            finish()
+            finish(i + 1)
             continue
         if not line:
             baseline += 19
@@ -505,13 +571,23 @@ def generate(text, refs, progress, seed, attempts=2, on_page=None):
         center = bool(re.fullmatch(r"(?:Задача\s*)?№\s*\d+\.?", line))
         parts = []
         x = 0
-        for math, word in chunks(line):
+        previous = None
+        indent = raw.startswith("  ") or bool(
+            hand and re.fullmatch(r"\$[^$]+\$[.,]?", line)
+        )
+        for math, word in tokens(line, hand and not center):
             try:
                 strokes, warn = writer.part(math, word)
             except ValueError as exc:
                 raise ValueError(f"Строка {i + 1} · {exc}") from exc
             if warn:
                 warnings.append(i + 1)
+            if (
+                hand
+                and not math
+                and all(c in writer.script for c in word.strip(".,:;!?"))
+            ):
+                strokes = hand.word(strokes, math, word)
             a = np.concatenate(strokes)
             if not np.isfinite(a).all():
                 raise ValueError("Некорректная траектория.")
@@ -531,18 +607,20 @@ def generate(text, refs, progress, seed, attempts=2, on_page=None):
             if x:
                 if word[0] in ".,:;!?" or attached:
                     gap = 0.19
+                elif hand:
+                    gap = hand.gap(previous, (math, word), baseline * factor / 1070)
                 else:
                     gap = rng.uniform(1.25, 1.92)
                     if writer.spacing is not None:
                         gap += 0.75 * (writer.spacing - 1.585)
             # Keep punctuation attached and avoid squeezing whole lines into dense ink.
             if (
-                x + gap + width > 96
+                x + gap + width > (79 if hand else 96)
                 and parts
                 and not attached
                 and word[0] not in ".,:;!?"
             ):
-                place(parts, False, raw.startswith("  "))
+                place(parts, False, indent)
                 x = 0
                 gap = 0
                 parts = []
@@ -550,9 +628,11 @@ def generate(text, refs, progress, seed, attempts=2, on_page=None):
             shift = [x - a[:, 0].min(), rng.uniform(-0.08, 0.08)]
             parts.extend(p + shift for p in strokes)
             x += width
+            if word not in ".,:;!?" or previous is None:
+                previous = (math, word)
         next_line = next((t.strip() for t in rows[i + 1 :] if t.strip()), "")
-        place(parts, center, raw.startswith("  "), final=next_line in ("", "---"))
-    finish()
+        place(parts, center, indent, final=next_line in ("", "---"))
+    finish(len(rows))
     if not pages or len(pages) > 10:
         raise ValueError("Укажите текст объёмом от 1 до 10 листов.")
     return (
@@ -563,7 +643,7 @@ def generate(text, refs, progress, seed, attempts=2, on_page=None):
             engine="stroke-v2",
             attempts=attempts,
             references=len(writer.refs),
-            word_gap=writer.spacing,
+            word_gap=rhythm.ordinary[0] / rhythm.height[0] if hand else writer.spacing,
             pen_weight=weight,
             segments=len(writer.metrics),
             scripted=sum(int(r.get("script", False)) for r in writer.metrics),

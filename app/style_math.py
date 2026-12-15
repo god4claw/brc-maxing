@@ -402,6 +402,17 @@ class GeorgFormula(CheckedLayout, FormulaWriter):
                 else:
                     b[3] += height * 0.37
                 b[1] -= height * 0.06
+            elif c == "ξ" and "ξ" in self.curves and height > 850 and not bars:
+                # The long descending loop needs space. Keep MathJax's box
+                # for scripts, fractions and vertically stacked expressions.
+                if not any(
+                    other is not g
+                    and other["bbox"][0] < b[2]
+                    and other["bbox"][2] > b[0]
+                    for other in glyphs
+                ):
+                    b[1] -= 0.12 * height
+                    b[3] += 0.28 * height
             elif c == "0" and height > 500:
                 # The sample writes zeros flatter than D or O.
                 b[1] += height * 0.11

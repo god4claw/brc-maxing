@@ -4,6 +4,7 @@ from pathlib import Path
 import torch
 
 from .transfer import Profile
+from .rhythm import Rhythm
 
 ROOT = Path(__file__).resolve().parents[1]
 MODELS = {"georg": ROOT / "models" / "georg.pt"}
@@ -53,6 +54,7 @@ class Style:
     def __init__(self, path, name):
         self.name = name
         state = torch.load(path, map_location="cpu", weights_only=True)
+        self.rhythm = Rhythm.unpack(state.pop("rhythm", None))
         flag = state.pop("notebook", torch.tensor(0))
         if flag.ndim != 0 or flag.item() not in (0, 1):
             raise ValueError("Повреждён режим соединения букв.")

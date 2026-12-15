@@ -172,6 +172,8 @@ def train(manifest, base, dest, steps=110, notebook=False):
         for i, (x, y) in enumerate(path)
     ]
     state = torch.load(base, weights_only=True, map_location="cpu")
+    # Width calibration is specific to the old alphabet and writer.
+    state.pop("rhythm", None)
     state.pop("notebook", None)
     if notebook:
         state["notebook"] = torch.tensor(1)
