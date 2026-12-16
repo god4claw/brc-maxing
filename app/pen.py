@@ -242,6 +242,7 @@ class Writer:
                 self.attempts,
                 self.refs.variation,
                 flow=self.refs.flow,
+                georg=getattr(self.refs, "name", None) == "georg",
             )
             if result is not None:
                 score, paths, joins = result

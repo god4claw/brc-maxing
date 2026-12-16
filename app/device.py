@@ -39,7 +39,7 @@ if __name__ == "__main__":
         "b67a14fc250b453a50092784554104069af05f7cc7eba0e4e3ba3032d9cb244a"
     )
     paths[root / "models/georg.pt"] = (
-        "953c1650d887df1fbff6e80e779e3c388720163e98d857566559f8fd63d913b3"
+        "68ffb21fe2ea57925bab65101ba8a0bea215c9afe47c7fc3adfae73e2ecf60b7"
     )
     for f, sha in paths.items():
         if not f.is_file():

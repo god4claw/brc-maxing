@@ -70,12 +70,12 @@ def smooth(controls):
     return np.vstack([p[ix] + (p[ix + 1] - p[ix]) * f[:, None], p[-1:]])
 
 
-def glyph(curves, rng, tilt, pace, base, mode=None):
+def glyph(curves, rng, tilt, pace, base, mode=None, *, variation=1.0, jitter=True):
     # Deform in space. Coincident points on a loop should move together.
-    w = pace * np.clip(rng.normal(1, 0.105), 0.79, 1.22)
-    h = np.clip(rng.normal(1, 0.10), 0.79, 1.22)
-    lean = tilt + rng.normal(0, 0.085)
-    bend, roll = rng.normal(0, 0.055, 2)
+    w = pace * np.clip(rng.normal(1, 0.105 * variation), 0.79, 1.22)
+    h = np.clip(rng.normal(1, 0.10 * variation), 0.79, 1.22)
+    lean = tilt + rng.normal(0, 0.085 * variation)
+    bend, roll = rng.normal(0, 0.055 * variation, 2)
     result = []
     strength = rng.uniform(-1.5, 1.5) if mode else 0
     for i, controls in enumerate(curves):
@@ -86,7 +86,9 @@ def glyph(curves, rng, tilt, pace, base, mode=None):
         a[:, 0] = w * x - lean * y + bend * np.sin(y * 2.7)
         a[:, 1] = h * y + base + roll * x
         if len(a) > 3:
-            a += np.clip(rng.normal(0, 0.031, a.shape), -0.07, 0.07)
+            noise = rng.normal(0, 0.031 * variation, a.shape)
+            if jitter:
+                a += np.clip(noise, -0.07, 0.07)
         result.append(smooth(a))
     return result
 
@@ -102,15 +104,61 @@ def clearance(left, right):
     return min(0.16, float(inset[paired].min()))
 
 
-def line(atlas, text, spacing, rng, variation, flow=False):
+class GeorgRhythm:
+    """Vary the size and optical spacing of a short run of Cyrillic letters."""
+
+    def __init__(self, rng):
+        self.rng = rng
+        self.width, self.height, self.space = rng.normal(size=3)
+
+    def advance(self):
+        # A local trend plus a letter-specific deviation. Width and tracking
+        # are partly compensating so a broad loop need not push a word apart.
+        dw, dh, ds = self.rng.normal(size=3)
+        self.width = 0.46 * self.width + 0.89 * dw
+        self.height = 0.29 * self.height + 0.957 * dh
+        self.space = 0.59 * self.space + 0.81 * ds
+        width = np.clip(0.976 + 0.156 * self.width, 0.72, 1.34)
+        height = np.clip(0.979 + 0.182 * self.height, 0.73, 1.33)
+        return width, height
+
+    def gap(self, connect):
+        spread = self.space - 0.30 * self.width
+        if connect:
+            return float(np.clip(0.048 + 0.057 * spread, 0.012, 0.185))
+        return float(np.clip(0.117 + 0.076 * spread, 0.059, 0.32))
+
+
+def soften(path):
+    """Filter by distance travelled, including joins, without moving pen lifts."""
+    if len(path) < 4:
+        return path
+    t = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))]
+    if t[-1] < 0.20:
+        return path
+    u = np.linspace(0, t[-1], int(np.ceil(t[-1] / 0.045)) + 1)
+    p = np.column_stack([np.interp(u, t, col) for col in path.T])
+    # Linear extrapolation preserves the tangent at each end. The short
+    # symmetric kernel rounds small kinks without shifting a straight section.
+    a = np.pad(p, ((3, 3), (0, 0)), mode="reflect", reflect_type="odd")
+    weights = np.array([1, 6, 15, 20, 15, 6, 1]) / 64
+    result = np.column_stack([np.convolve(col, weights, "valid") for col in a.T])
+    result[[0, -1]] = path[[0, -1]]
+    return result
+
+
+def line(atlas, text, spacing, rng, variation, flow=False, *, georg=False):
     paths = []
+    prose = []
     joins = 0
     x = 0.0
     prev = ""
     previous = None
     tilt, pace, level = 0.0, 1.0, 0.0
+    rhythm = None
     for c in text:
         if c.isspace():
+            rhythm = None
             x += spacing * rng.uniform(0.75, 1.14)
             prev = ""
             continue
@@ -118,15 +166,32 @@ def line(atlas, text, spacing, rng, variation, flow=False):
             tilt = rng.normal(-0.035, 0.056)
             pace = rng.uniform(0.87, 1.08)
             level = rng.uniform(-0.09, 0.07)
-        level = 0.78 * level + rng.normal(0, 0.062)
+        personal = georg and ("а" <= c.lower() <= "я" or c.lower() == "ё")
+        if personal:
+            if rhythm is None:
+                rhythm = GeorgRhythm(rng)
+            width, height = rhythm.advance()
+            level = 0.84 * level + rng.normal(0, 0.041)
+        else:
+            rhythm = None
+            level = 0.78 * level + rng.normal(0, 0.062)
         letter = glyph(
             atlas[c] if c in atlas else MARKS[c],
             rng,
             tilt,
-            pace,
+            pace * width if personal else pace,
             level,
             variation.get(c),
+            variation=0.46 if personal else 1.0,
+            jitter=not personal,
         )
+        if personal:
+            for stroke in letter:
+                y = stroke[:, 1] - level
+                # Vary the body more than tall loops and descenders.
+                stroke[:, 1] += (height - 1) * 1.35 * np.tanh(y / 1.25)
+                if c in "ду":
+                    stroke[:, 1] -= 0.15 * np.logaddexp(0, 7 * y) / 7
         pts = np.concatenate(letter)
         gap = rng.uniform(0.06, 0.21) if prev else 0
         if c in MARKS or prev in MARKS:
@@ -146,9 +211,11 @@ def line(atlas, text, spacing, rng, variation, flow=False):
         if connect:
             gap = rng.uniform(-0.025, 0.08)
         if flow and prev.islower() and c.islower():
-            gap = (
-                rng.uniform(0.015, 0.065) if connect else rng.uniform(0.072, 0.14)
-            ) - clearance(previous, pts)
+            if rhythm is not None:
+                gap = rhythm.gap(connect)
+            else:
+                gap = rng.uniform(0.015, 0.065) if connect else rng.uniform(0.072, 0.14)
+            gap -= clearance(previous, pts)
         offset = x - pts[:, 0].min() + gap
         for p in letter:
             p[:, 0] += offset
@@ -195,9 +262,13 @@ def line(atlas, text, spacing, rng, variation, flow=False):
                         tail = smooth(np.stack([start, start + [0.45 * dx, 0], target]))
                         paths[-1] = np.vstack([paths[-1], tail[1:]])
                         joins += 1
+        if personal:
+            prose.extend(range(len(paths), len(paths) + len(letter)))
         paths.extend(letter)
         x += np.ptp(pts[:, 0]) + gap
         prev = c
+    for i in prose:
+        paths[i] = soften(paths[i])
     return paths, joins
 
 
@@ -218,13 +289,17 @@ def supported(atlas, text):
     )
 
 
-def render(atlas, text, spacing, seed, attempts, variation=None, *, flow=False):
+def render(
+    atlas, text, spacing, seed, attempts, variation=None, *, flow=False, georg=False
+):
     if not supported(atlas, text):
         return None
     rng = np.random.default_rng(seed)
     best = None
     for _ in range(attempts):
-        paths, joins = line(atlas, text, spacing, rng, variation or {}, flow)
+        paths, joins = line(
+            atlas, text, spacing, rng, variation or {}, flow, georg=georg
+        )
         score = evaluate(paths, text)
         if best is None or score < best[0]:
             best = (score, paths, joins)
