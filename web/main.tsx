@@ -1,3 +1,4 @@
+import { WriterStudio, type LocalWriter } from "./WriterStudio";
 import {
   Stats,
   SampleRow,
@@ -35,10 +36,13 @@ import "@fontsource-variable/manrope";
 import "@fontsource/caveat/cyrillic-500.css";
 import "./style.css";
 
+type NamedStyle = LocalWriter["id"] | "georg" | "matvey" | "matvey-word" | "matvey-flow" | "matvey-motion" | "matvey-pairs" | "matvey-studio" | "georg-studio" | "georg-studio2" | "matvey-studio2";
 type Sample = { id: string; task: string };
 type Info = {
   device: "cpu" | "cuda" | "mps";
   stroke: boolean;
+  styles?: NamedStyle[];
+  writers?: LocalWriter[];
   vocabulary: number;
   demo: string;
   works: (Sample & { created: string })[];
@@ -56,6 +60,7 @@ type Work = Sample & {
   warnings: number[];
   report?: {
     format?: string;
+    pen_width?: number | null;
     size?: string;
     engine?: string;
     attempts?: number;
@@ -68,12 +73,13 @@ type Work = Sample & {
       line: number;
       lines?: number[];
       text?: string;
+      carry?: string;
       page: number;
       start: number;
       end: number;
     }[];
     fragment?: boolean;
-    style?: "georg";
+    style?: NamedStyle;
     references?: number;
     ink?: string;
     paper?: string;
@@ -87,7 +93,7 @@ type Work = Sample & {
   };
 };
 type Modal =
-  "proof" | "history" | "profile" | "settings" | "help" | "style" | null;
+  "proof" | "history" | "profile" | "settings" | "help" | "style" | "writer" | null;
 type Mode = "task" | "solution";
 
 async function request(
@@ -183,6 +189,7 @@ function Proof({
   edit: (line: number) => void;
 }) {
   const rows = doc.report?.proof_rows ?? [];
+  const width = doc.report?.pen_width;
   const lines = doc.solution.trim().split(/\r?\n/);
   const [only, setOnly] = useState(doc.warnings.length > 0);
   return (
@@ -195,7 +202,7 @@ function Proof({
       </p>
       {!!doc.report?.scripted && (
         <p>
-          Профиль georg собрал по буквам {doc.report.scripted} из{" "}
+          Профиль {doc.report.style} собрал по буквам {doc.report.scripted} из{" "}
           {doc.report.segments} фрагментов. Для них проверена форма штрихов.
           Читаемость оцените по строкам ниже.
         </p>
@@ -210,7 +217,7 @@ function Proof({
           Только строки для проверки ({doc.warnings.length})
         </label>
       )}
-      {rows.map(({ line, lines: sources, text, page, start, end }, i) => {
+      {rows.map(({ line, lines: sources, text, carry, page, start, end }, i) => {
         const flag = (sources ?? [line]).find((n) => doc.warnings.includes(n));
         const last = sources?.at(-1);
         if (only && !flag) return null;
@@ -239,6 +246,11 @@ function Proof({
               <button onClick={() => edit(flag ?? line)}>К тексту</button>
             </div>
             <p>{text ?? lines[line - 1]}</p>
+            {carry && (
+              <small>
+                Знак {carry === "=" ? "=" : ["\\Leftrightarrow", "\\iff"].includes(carry) ? "⇔" : "⇒"} повторяется в начале следующей строки.
+              </small>
+            )}
             <div className="proof-scroll">
               <svg
                 role="img"
@@ -250,8 +262,17 @@ function Proof({
                 }}
               >
                 <path
-                  fill={ink}
-                  d={paths.map((p) => "M" + p.join(" L") + "Z").join(" ")}
+                  fill={width ? "none" : ink}
+                  stroke={width ? ink : "none"}
+                  strokeWidth={width ?? undefined}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d={paths
+                    .map((p) => {
+                      const end = p.length === 1 ? "l0 0" : "";
+                      return "M" + p.join(" L") + (width ? end : "Z");
+                    })
+                    .join(" ")}
                 />
               </svg>
             </div>
@@ -296,6 +317,7 @@ function Preview({
     stage.current?.scrollTo(0, 0);
   }, [page]);
   const contours = doc.report?.format === "outlines";
+  const filled = contours && !doc.report?.pen_width;
   const ratio =
     size === "letter"
       ? 612 / 792
@@ -416,9 +438,9 @@ function Preview({
             )}
             <path
               d={path}
-              fill={contours ? ink : "none"}
-              stroke={contours ? "none" : ink}
-              strokeWidth="3.05"
+              fill={filled ? ink : "none"}
+              stroke={filled ? "none" : ink}
+              strokeWidth={doc.report?.pen_width ?? 3.05}
               strokeLinecap="round"
               strokeLinejoin="round"
             />
@@ -469,6 +491,26 @@ function Preview({
   );
 }
 
+function motionDefault(info?: Info): NamedStyle | undefined {
+  return info?.stroke && info.styles?.includes("matvey-motion")
+    ? "matvey-motion"
+    : undefined;
+}
+
+function styleName(style: NamedStyle, info: Info) {
+  return style.startsWith("writer-")
+    ? info.writers?.find(w => w.id === style)?.name ?? "Удалённый профиль"
+    : style;
+}
+
+function savedStyle(style: NamedStyle | undefined, info?: Info) {
+  // Keep the deleted ID visible so reopening a work never selects the archive.
+  if (style?.startsWith("writer-")) return style;
+  // Retired local experiments can still occur in saved reports.
+  if (!style || !info?.styles || info.styles.includes(style)) return style;
+  return style.startsWith("matvey-") ? motionDefault(info) : undefined;
+}
+
 function App() {
   const [info, setInfo] = useState<Info>(),
     [doc, setDoc] = useState<Work>();
@@ -488,11 +530,11 @@ function App() {
   const [attempts, setAttempts] = useState(2);
   const [stroke, setStroke] = useState(false);
   const [fragment, setFragment] = useState<File>();
-  const [georg, setGeorg] = useState(false);
+  const [named, setNamed] = useState<NamedStyle | undefined>();
   const [single, setSingle] = useState(false);
   function resetReference() {
     setSingle(false);
-    setGeorg(false);
+    setNamed(undefined);
     setFragment(undefined);
     setStroke(false);
   }
@@ -518,9 +560,30 @@ function App() {
   async function refresh() {
     const data: Info = await request("state");
     setInfo(data);
-    if (!data.summary.lines && !single && !georg) setPersonal(false);
+    if (!data.summary.lines && !single && !named) setPersonal(false);
     if (!data.vocabulary) setOutlines(false);
     return data;
+  }
+  function chooseWriter(id: LocalWriter["id"]) {
+    resetReference();
+    setNamed(id);
+    setStroke(true);
+    setPersonal(true);
+    setOutlines(false);
+    setContext(false);
+    setAttempts(2);
+    change(null);
+  }
+  async function removeWriter(writer: LocalWriter) {
+    if (!confirm("Удалить профиль «" + writer.name + "»? Готовые работы останутся в истории.")) return;
+    try {
+      await request("writers/" + writer.id, undefined, "DELETE");
+      if (named === writer.id) {
+        resetReference();
+        setPersonal(false);
+      }
+      await refresh();
+    } catch (e) { fail(e); }
   }
   function fail(e: unknown) {
     setError(e instanceof Error ? e.message : "Ошибка подключения");
@@ -542,11 +605,13 @@ function App() {
         setTask(data.demo);
         setDoc(d);
         setSolution("");
-        setPersonal(!!data.summary.lines);
-        setStroke(!!data.stroke && !!data.summary.lines);
+        const preferred = motionDefault(data);
+        setPersonal(!!preferred || !!data.summary.lines);
+        setStroke(!!data.stroke && (!!preferred || !!data.summary.lines));
         setOutlines(false);
         setSingle(false);
-        setGeorg(false);
+        setNamed(preferred);
+        if (preferred) setAttempts(6);
         setFragment(undefined);
         const id = new URLSearchParams(location.search).get("work");
         if (id && data.works.some((w: Sample) => w.id === id)) {
@@ -563,7 +628,7 @@ function App() {
                     !!w.report?.style),
               );
               setSingle(!!w.report?.fragment);
-              setGeorg(w.report?.style === "georg");
+              setNamed(savedStyle(w.report?.style, data));
               setStroke(
                 !!w.report?.engine?.startsWith("stroke-") && !!data.stroke,
               );
@@ -622,7 +687,7 @@ function App() {
         setStroke(!!data.stroke && !!data.summary.lines);
         setOutlines(false);
         setSingle(false);
-        setGeorg(false);
+        setNamed(undefined);
         setFragment(undefined);
         if (data.samples.length) {
           setPaper(data.summary.paper);
@@ -702,6 +767,10 @@ function App() {
     }
   }
   async function generate() {
+    if (named?.startsWith("writer-") && !info?.writers?.some(w=>w.id===named)) {
+      setError("Профиль этой работы удалён. Перед генерацией выберите другой почерк.");
+      return;
+    }
     if (
       text.trim().length >
       (mode === "solution" && personal && stroke ? 12000 : 5000)
@@ -727,10 +796,10 @@ function App() {
       body.set("outlines", String(personal && outlines));
       body.set("attempts", String(attempts));
       body.set("stroke", String(personal && stroke));
-      if (georg) body.set("style", "georg");
+      if (named) body.set("style", named);
       if (single && fragment) body.set("fragment", fragment);
       body.set("ai", String(ai));
-      body.set("context", String(!single && !georg && context));
+      body.set("context", String(!single && !named && context));
       if (photo && mode === "task") body.set("image", photo);
       const { id } = await request("jobs", body);
       let shown = 0;
@@ -800,7 +869,7 @@ function App() {
             !!work.report?.style),
       );
       setSingle(!!work.report?.fragment);
-      setGeorg(work.report?.style === "georg");
+      setNamed(savedStyle(work.report?.style, info));
       setFragment(undefined);
       setStroke(!!work.report?.engine?.startsWith("stroke-") && !!info?.stroke);
       setAttempts(work.report?.attempts ?? 2);
@@ -855,6 +924,7 @@ function App() {
     settings: "Настройки решения",
     help: "Как это работает",
     style: "Выберите почерк",
+    writer: "Новый почерк",
   };
   return (
     <>
@@ -1066,8 +1136,8 @@ function App() {
                 <div className="flex">
                   <Signature />
                   <span>
-                    {georg
-                      ? "georg"
+                    {named
+                      ? styleName(named, info)
                       : single
                         ? "По фрагменту"
                         : personal && stroke
@@ -1102,7 +1172,7 @@ function App() {
                           return;
                         }
                         setFragment(f);
-                        setGeorg(false);
+                        setNamed(undefined);
                         setSingle(true);
                         setPersonal(true);
                         setStroke(true);
@@ -1179,9 +1249,9 @@ function App() {
                   </button>
                 ))}
               </div>
-              {georg && paper === "grid" && (
+              {named && paper === "grid" && (
                 <p>
-                  {doc.report?.style === "georg" && doc.report.paper !== "grid"
+                  {doc.report?.style === named && doc.report.paper !== "grid"
                     ? "Сейчас изменился только фон. Оформите текст заново для переноса слов по ширине листа."
                     : "Длинные строки переносятся по ширине листа. Разделяйте абзацы пустой строкой."}
                 </p>
@@ -1190,7 +1260,7 @@ function App() {
             {doc.report?.engine?.startsWith("stroke-") ? (
               <p className="used">
                 Модель штрихов ·{" "}
-                {doc.report.style ??
+                {doc.report.style ? styleName(doc.report.style, info) :
                   (doc.report.fragment ? "отдельный образец" : "архив")}{" "}
                 · строк для образца {doc.report.references}
               </p>
@@ -1499,33 +1569,73 @@ function App() {
               ))}
             </>
           )}
+          {modal === "writer" && (
+            <WriterStudio request={request} track={track} saved={refresh} choose={chooseWriter} busy={pending} progress={setPending}/>
+          )}
           {modal === "style" && (
             <>
               <p>Выберите образец для следующей генерации.</p>
               {info.stroke && (
                 <>
-                  <button
-                    className="style row"
-                    onClick={() => {
-                      resetReference();
-                      setGeorg(true);
-                      setStroke(true);
-                      setPersonal(true);
-                      setOutlines(false);
-                      setContext(false);
-                      setPaper(localStorage.paper || "plain");
-                      setInk("black");
-                      setAttempts(6);
-                      change(null);
-                    }}
-                  >
-                    <span>georg</span>
-                    {georg ? <Check /> : <PenLine />}
+                  <button className="style row writer-new" onClick={()=>change("writer")}>
+                    <span>Создать профиль</span><Plus />
                   </button>
-                  <p>
-                    Русские буквы и цифры по образцам Георгия. По умолчанию
-                    тонкая чёрная ручка и чистый лист. Фото и архив не нужны.
-                  </p>
+                  <p>По фото конспекта, PDF или штрихам с планшета</p>
+                  {info.writers?.map(w => (
+                    <div className="writer-choice" key={w.id}>
+                      <button className="style row" onClick={()=>chooseWriter(w.id)}>
+                        <span>{w.name}</span>{named === w.id ? <Check /> : <PenLine />}
+                      </button>
+                      <button aria-label={"Удалить профиль " + w.name} onClick={()=>removeWriter(w)}><Trash2/></button>
+                      <p>{w.source === "tablet" ? "Планшет" : "Конспект"} · {w.fit} для настройки, {w.dev} для проверки · {w.selected === "lora" ? "с дообучением" : w.selected === "contrast" ? "влияние образцов ×1,5" : "по образцам"}</p>
+                    </div>
+                  ))}
+                  {(info.styles ?? (["georg"] as const)).map((name) => (
+                    <div key={name}>
+                      <button
+                        className="style row"
+                        onClick={() => {
+                          resetReference();
+                          setNamed(name);
+                          setStroke(true);
+                          setPersonal(true);
+                          setOutlines(false);
+                          setContext(false);
+                          setPaper(
+                            localStorage.paper ||
+                              (name !== "georg" ? "grid" : "plain"),
+                          );
+                          setInk("black");
+                          setAttempts(6);
+                          change(null);
+                        }}
+                      >
+                        <span>{name}</span>
+                        {named === name ? <Check /> : <PenLine />}
+                      </button>
+                      <p>
+                        {name === "georg-studio2"
+                          ? "Георгий · тетрадная нумерация, варианты букв и математических знаков. Для настройки слов выбери клетку."
+                          : name === "matvey-studio2"
+                          ? "Матвей · плавная коррекция штрихов и вариативные знаки. На клетке сохраняется толщина пера."
+                          : name === "georg-studio"
+                          ? "Георгий · тетрадные интервалы и варианты интегралов. Для настройки слов выбери клетку."
+                          : name === "matvey-studio"
+                          ? "Матвей · Motion с поправкой на состав слова и место в строке. Для настройки слов выбери клетку."
+                          : name === "matvey-pairs"
+                          ? "Матвей · пробная версия. Для знакомых слов сравнивает обычный Motion с вариантами из двух разных написаний."
+                          : name === "matvey-motion"
+                          ? "Матвей · подбирает связки по твоим записям. Сравнивает повторяющиеся слова на всех страницах и сохраняет толщину пера."
+                          : name === "matvey-flow"
+                          ? "Матвей · связное письмо. Использует короткие штрихи из личных образцов."
+                          : name === "matvey-word"
+                          ? "Экспериментальный профиль Матвея. Связки и интервалы зависят от всего слова."
+                          : name === "matvey"
+                          ? "Личный профиль Матвея. Работает на этом компьютере без загрузки фотографий."
+                          : "Русские буквы и цифры по образцам Георгия. Фото и архив не нужны."}
+                      </p>
+                    </div>
+                  ))}
                   <button
                     className="style row"
                     onClick={() => {
@@ -1538,7 +1648,7 @@ function App() {
                     }}
                   >
                     <span>Штрихи из архива</span>
-                    {personal && stroke && !single && !georg ? (
+                    {personal && stroke && !single && !named ? (
                       <Check />
                     ) : (
                       <Signature />
@@ -1647,7 +1757,7 @@ function App() {
               <label className="option">
                 <input
                   type="checkbox"
-                  disabled={!ai || !personal || single || georg || !!busy}
+                  disabled={!ai || !personal || single || !!named || !!busy}
                   checked={context}
                   onChange={(e) => setContext(e.target.checked)}
                 />

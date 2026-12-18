@@ -1,6 +1,6 @@
 """Page and word rhythm for notebook adapters. Distances are in grid cells."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
@@ -57,17 +57,68 @@ class Rhythm:
         return cls(*zip(m.tolist(), s.tolist()), *a[-3:].tolist())
 
 
+@dataclass(frozen=True)
+class ProofRhythm:
+    """Optional row correlations and measured distances on squared paper."""
+
+    correlations: tuple
+    pitch: tuple
+    margin: tuple
+    equation: tuple
+    ordinary: tuple
+    math: tuple
+
+    @classmethod
+    def unpack(cls, tensor):
+        if tensor is None:
+            return None
+        if (
+            not hasattr(tensor, "is_floating_point")
+            or not tensor.is_floating_point()
+            or tensor.shape != (13,)
+        ):
+            raise ValueError("Повреждён профиль строк.")
+        a = tensor.detach().cpu().float().numpy()
+        pairs = a[3:].reshape(-1, 2)
+        lo = np.array([1.5, 1, 1, 0.5, 0.5])
+        hi = np.array([3.1, 8, 12, 3, 3])
+        if not (
+            np.isfinite(a).all()
+            and (abs(a[:3]) <= 0.85).all()
+            and (lo <= pairs[:, 0]).all()
+            and (pairs[:, 0] <= hi).all()
+            and (pairs[:, 1] >= 0).all()
+            and (pairs[:, 1] <= [1, 3, 5, 1.5, 1.5]).all()
+        ):
+            raise ValueError("Недопустимый ритм строк.")
+        return cls(tuple(a[:3].tolist()), *map(tuple, pairs.tolist()))
+
+    def apply(self, model):
+        return replace(
+            model,
+            # Restore part of the measured lowercase height lost on long
+            # lines when grid fitting contracts all the pen movements.
+            height=(min(1.0, model.height[0] * 1.065), model.height[1]),
+            pitch=self.pitch,
+            margin=self.margin,
+            equation=self.equation,
+            ordinary=self.ordinary,
+            math=self.math,
+        )
+
+
 class Hand:
     """Keep neighbouring rows related without coupling the pen seed to pagination."""
 
-    def __init__(self, model, seed):
-        self.model = model
+    def __init__(self, model, seed, proof=None):
+        self.proof = proof
+        self.model = proof.apply(model) if proof else model
         self.rng = np.random.default_rng([seed, 501])
         self.new_page()
 
     def new_page(self):
-        self.left = self.normal() * 0.72
-        self.size = self.normal() * 0.38
+        self.left = self.normal() * (0.24 if self.proof else 0.72)
+        self.size = self.normal() * (0.26 if self.proof else 0.38)
         self.offset = self.slope = self.scale = 0.0
         self.top = GRID * (2.65 + 0.26 * self.normal())
 
@@ -88,9 +139,17 @@ class Hand:
 
     def row(self, number, indent, width, factor):
         r = self.model
-        self.offset = 0.51 * self.offset + 0.56 * self.normal()
-        self.scale = 0.52 * self.scale + 0.48 * self.normal()
-        self.slope = 0.35 * self.slope + 0.6 * self.normal()
+        offset, scale, slope = (
+            self.proof.correlations if self.proof else (0.51, 0.52, 0.35)
+        )
+        # For an AR(1) process the innovation variance is 1-rho² times
+        # its stationary variance. Page offsets must not dominate row changes.
+        dx, dz, dy = (0.56, 0.48, 0.6)
+        if self.proof:
+            dx, dz, dy = (1 - np.square(self.proof.correlations)) ** 0.5
+        self.offset = offset * self.offset + dx * self.normal()
+        self.scale = scale * self.scale + dz * self.normal()
+        self.slope = slope * self.slope + dy * self.normal()
         m, s = r.number if number else r.equation if indent else r.margin
         left = GRID * np.clip(m + min(s, 1.55) * (self.left + self.offset), 1.65, 9.0)
         height = GRID * factor * (r.height[0] + r.height[1] * (self.size + self.scale))

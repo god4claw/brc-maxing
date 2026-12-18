@@ -136,6 +136,32 @@ ALGEBRA = {
         [(0, 0), (0.93, 0.33), (0.93, 0.33), (0.02, 0.69)],
         [(0.02, 0.99), (0.95, 0.95)],
     ],
+    "⊆": [
+        [
+            (1, 0),
+            (0.44, 0.01),
+            (0.14, 0.06),
+            (0.01, 0.24),
+            (0, 0.49),
+            (0.12, 0.65),
+            (0.4, 0.73),
+            (0.97, 0.71),
+        ],
+        [(0.01, 1), (0.98, 0.98)],
+    ],
+    "⊇": [
+        [
+            (0, 0.02),
+            (0.56, 0),
+            (0.86, 0.06),
+            (0.99, 0.24),
+            (1, 0.49),
+            (0.88, 0.65),
+            (0.6, 0.71),
+            (0.03, 0.73),
+        ],
+        [(0.02, 1), (0.99, 0.98)],
+    ],
     "∈": [
         [(0.85, 0.03), (0.45, 0), (0.09, 0.18), (0, 0.64), (0.23, 1), (0.89, 0.93)],
         [(0.04, 0.49), (0.76, 0.45)],
@@ -277,7 +303,7 @@ ALGEBRA = {
 def variant(controls_by_stroke, rng, jitter=0.019):
     answer = []
     for controls in controls_by_stroke:
-        pts = np.asarray(controls, float)
+        pts = np.array(controls, float, copy=True)
         pts += rng.normal(0, jitter, pts.shape)
         for _ in range(2):
             a, b = pts[:-1], pts[1:]
@@ -295,7 +321,227 @@ def variant(controls_by_stroke, rng, jitter=0.019):
 
 
 class GeorgFormula(CheckedLayout, FormulaWriter):
+    motion = None
     curves = {}
+    math_variants = {}
+    math_functions = {}
+    derivatives = {}
+    math_rules = ()
+    math_spacing = ()
+    compact_limits = False
+    monoline = False
+
+    def _next_form(self, name, forms, rng):
+        # This history belongs to one document. Draw uniformly excluding
+        # the previous form, without mutating the shared style.
+        if not hasattr(self, "_last_form"):
+            self._last_form = {}
+        previous = self._last_form.get(name)
+        if previous is None or len(forms) == 1:
+            i = int(rng.integers(len(forms)))
+        else:
+            i = int(rng.integers(len(forms) - 1))
+            i += int(i >= previous)
+        self._last_form[name] = i
+        return forms[i]
+
+    def _operator_spaces(self, glyphs, rng):
+        # Shift complete columns only. A fraction, radical or script spanning
+        # the cut makes it unsafe, even if the operator itself is small.
+        from scrawler.formula import X_HEIGHT, LAYOUT_SCALE
+
+        unit = X_HEIGHT / LAYOUT_SCALE
+        rows = {"3D": 0, "2192": 1, "21D2": 1, "2B": 2}
+        boxes = [g["bbox"] for g in glyphs]
+        for g in glyphs:
+            if g["c"] not in rows:
+                continue
+            b = g["bbox"]
+            if b[2] - b[0] < 1.15 * unit:
+                continue
+            gaps = self.math_spacing[rows[g["c"]]]
+            for side in (0, 2):
+                cut = b[side]
+                if any(x0 < cut < x1 for x0, _, x1, _ in boxes):
+                    continue
+                left = [a[2] for a in boxes if a[2] <= cut]
+                right = [a for a in boxes if a[0] >= cut]
+                if not left or not right:
+                    continue
+                gap = min(a[0] for a in right) - max(left)
+                target = (
+                    np.interp(rng.random(), [0.1, 0.25, 0.5, 0.75, 0.9], gaps) * unit
+                )
+                # Spacing was measured between ink edges. Layout boxes include
+                # bearings; reserve the smaller allowance for full-width arrows.
+                bearing = (0.40, 0.26, 0.41)[rows[g["c"]]] * unit
+                # The glyph writer can widen tall parentheses. In y'(0)=...
+                # their centres lie above the equals sign, so its same-line
+                # collision check can miss the right edge of the closing arc.
+                floor = 0.13
+                if self.derivatives:
+                    neighbour = max(left) if side == 0 else min(a[0] for a in right)
+                    if any(
+                        other["c"] in {"28", "29", "5B", "5D"}
+                        and other["bbox"][2 - side] == neighbour
+                        for other in glyphs
+                    ):
+                        floor = 0.58
+                desired = max(floor * unit, target - bearing)
+                shift = float(np.clip(desired - gap, -0.42 * unit, 0.43 * unit))
+                for a in right:
+                    a[0] += shift
+                    a[2] += shift
+
+    def _function_marks(self, glyphs, rng):
+        """Group upright identifiers only, within the original MathJax boxes."""
+        from scrawler.formula import LAYOUT_SCALE
+
+        keep, marks = [], []
+        run = ""
+        group = []
+
+        def finish():
+            if run not in self.math_functions:
+                keep.extend(group)
+                return
+            lines = self._next_form(run, self.math_functions[run], rng)
+            boxes = np.asarray([g["bbox"] for g in group]) * LAYOUT_SCALE
+            left, top = boxes[:, :2].min(axis=0)
+            right, bottom = boxes[:, 2:].max(axis=0)
+            # Apply one small slant to the complete movement, including the dot.
+            q = np.vstack(lines)
+            q[:, 0] += rng.uniform(-0.035, 0.035) * q[:, 1]
+            q -= q.min(axis=0)
+            w, h = q.max(axis=0)
+            width = (right - left) * rng.uniform(0.84, 0.94)
+            height = bottom - top
+            scale = min(width / w, height / h)
+            q *= scale
+            q += [(left + right - scale * w) / 2, bottom - scale * h]
+            for path in np.split(q, np.cumsum(list(map(len, lines)))[:-1]):
+                marks.append([[float(x), float(y), 0.5] for x, y in path])
+
+        for g in glyphs:
+            code = g["c"]
+            if (
+                g.get("node") != "mi"
+                or len(code) != 2
+                or not 97 <= int(code, 16) <= 122
+            ):
+                finish()
+                group, run = [], ""
+                keep.append(g)
+                continue
+            if group:
+                _, t, r, b = group[-1]["bbox"]
+                x, y, _, bottom = g["bbox"]
+                unit = min(b - t, bottom - y)
+                if abs(bottom - b) > 0.12 * unit or not 0 <= x - r <= 0.65 * unit:
+                    finish()
+                    group, run = [], ""
+            group.append(g)
+            run += chr(int(code, 16))
+        finish()
+        return keep, marks
+
+    @staticmethod
+    def _prime_clearance(glyphs):
+        # A subscript can follow the primes in MathJax's traversal. Measure
+        # the nearest bracket geometrically, before extracting any pen marks.
+        boxes = [g["bbox"] for g in glyphs]
+        for g in glyphs:
+            if g["c"] != "2032":
+                continue
+            _, top, right, bottom = g["bbox"]
+            gap = 0.87 * (bottom - top)
+            for other in glyphs:
+                if other["c"] not in {"28", "29", "5B", "5D"}:
+                    continue
+                cut, y, _, b = other["bbox"]
+                if not (0 <= cut - right < gap and y < bottom and b > top):
+                    continue
+                if any(x < cut < r for x, _, r, _ in boxes):
+                    continue
+                shift = right + gap - cut
+                for box in boxes:
+                    if box[0] >= cut:
+                        box[0] += shift
+                        box[2] += shift
+                break
+
+    def _prime_marks(self, glyphs, rng):
+        """One paired gesture per derivative. Keep each tick inside its script slot."""
+        from scrawler.formula import LAYOUT_SCALE
+
+        keep, marks = [], []
+        i = 0
+        while i < len(glyphs):
+            first = glyphs[i]
+            i += 1
+            if first["c"] != "2032":
+                keep.append(first)
+                continue
+            group = [first]
+            while i < len(glyphs) and glyphs[i]["c"] == "2032":
+                _, t, r, b = group[-1]["bbox"]
+                left, top, _, bottom = glyphs[i]["bbox"]
+                if max(abs(left - r), abs(top - t), abs(bottom - b)) > 0.4 * (b - t):
+                    break
+                group.append(glyphs[i])
+                i += 1
+            forms = self.derivatives.get(len(group))
+            if not forms:
+                keep.extend(group)
+                continue
+            form = self._next_form(("prime", len(group)), forms, rng)
+            stretch = rng.uniform(0.96, 1.04)
+            for glyph, path in zip(group, form, strict=True):
+                lft, top, right, bottom = np.asarray(glyph["bbox"]) * LAYOUT_SCALE
+                w, h = right - lft, bottom - top
+                p = np.asarray(path)
+                span = np.ptp(p, axis=0)
+                p = p - (p.max(0) + p.min(0)) / 2
+                p *= h * np.clip(1.2 * stretch, 0.52 / span[1], 0.98 / span[1])
+                p[:, 0] *= min(1.0, 0.68 * w / max(np.ptp(p[:, 0]), 1e-8))
+                p += [(lft + right) / 2, (top + bottom) / 2]
+                marks.append([[float(x), float(y), 0.5] for x, y in p])
+        return keep, marks
+
+    def _pen_marks(self, glyphs, rng):
+        from scrawler.formula import X_HEIGHT, LAYOUT_SCALE
+
+        keep, marks = [], []
+        for g in glyphs:
+            c = g["c"]
+            arrow = {"2192": "→", "21D2": "⇒"}.get(c)
+            if arrow in self.math_variants:
+                lines = self._next_form(arrow, self.math_variants[arrow], rng)
+                p = np.vstack(lines)
+                origin = p.min(axis=0)
+                x, y, r, b = np.array(g["bbox"]) * LAYOUT_SCALE
+                scale = np.array([r - x, b - y]) / np.ptp(p, axis=0)
+                for line in lines:
+                    points = (np.array(line) - origin) * scale + [x, y]
+                    marks.append([[float(u), float(v), 0.5] for u, v in points])
+            elif (
+                c == "BAR"
+                and self.math_rules
+                and g.get("node") not in ("msqrt", "mroot")
+            ):
+                x, y, r, b = np.array(g["bbox"]) * LAYOUT_SCALE
+                rule = np.asarray(self._next_form(c, self.math_rules, rng))
+                # Bound the whole curve, preserving its smoothness at the limit.
+                amplitude = min(r - x, 0.075 * X_HEIGHT / max(abs(rule).max(), 1e-6))
+                marks.append(
+                    [
+                        [float(u), float((y + b) / 2 + amplitude * v), 0.5]
+                        for u, v in zip(np.linspace(x, r, len(rule)), rule)
+                    ]
+                )
+            else:
+                keep.append(g)
+        return keep, marks
 
     def _variants(self, classes, rng, k=1):
         # Only send uncovered symbols to diffusion. The base picker still
@@ -323,16 +569,46 @@ class GeorgFormula(CheckedLayout, FormulaWriter):
             # Scrawler uses the same class for capital O and digit zero.
             templates = {**templates, "0": templates["O"]}
         ignore = set(LINE_MARKS) | set(DOTS) | set(VERTICAL_BARS) | set(DOT_ACCENTS)
+        # Scrawler concatenates k copies of the formula. Choose one trajectory
+        # per position so its picker cannot collapse every x to the same form.
+        n = len(classes) // k if k > 0 and len(classes) % k == 0 else len(classes)
+        chosen = {
+            i: self._next_form(c, self.math_variants[c], rng)
+            for i, c in enumerate(classes[:n])
+            if c in self.math_variants and c not in ignore
+        }
+        if self.motion:
+            for i, c in enumerate(classes[:n]):
+                if c in ignore:
+                    continue
+                controls = chosen.get(i, templates.get(c))
+                if c == "P" and controls is None and "p" in self.math_variants:
+                    # Use the writer's long-stem loop at the capital's cap height.
+                    controls = self._next_form("p", self.math_variants["p"], rng)
+                if controls is None:
+                    continue
+                varied = self.motion.form(c, controls)
+                if varied is not controls:
+                    chosen[i] = varied
+
         missing = [
             (i, c)
             for i, c in enumerate(classes)
-            if c not in templates and c not in ignore
+            if c not in templates and c not in ignore and i % n not in chosen
         ]
         result = [
-            variant(templates[c], rng, 0.012 if c in self.curves else 0.019)
-            if c in templates
+            variant(
+                chosen[i % n] if i % n in chosen else templates[c],
+                rng,
+                0
+                if self.monoline or i % n in chosen
+                else 0.012
+                if c in self.curves
+                else 0.019,
+            )
+            if c in templates or i % n in chosen
             else {"strokes": []}
-            for c in classes
+            for i, c in enumerate(classes)
         ]
         if missing:
             samples = super()._variants([c for _, c in missing], rng, k)
@@ -345,6 +621,14 @@ class GeorgFormula(CheckedLayout, FormulaWriter):
         # on number sets where a plain Z can be mistaken for the digit 2.
         from scrawler.formula import LAYOUT_SCALE
 
+        if self.math_spacing:
+            self._operator_spaces(glyphs, rng)
+        if self.derivatives:
+            self._prime_clearance(glyphs)
+        if self.math_functions:
+            glyphs, functions = self._function_marks(glyphs, rng)
+        else:
+            functions = []
         distinct = {
             "2124": [[(0, 0), (1, 0), (0, 1), (1, 1)], [(0.82, 0), (-0.18, 1)]],
             "211D": [
@@ -379,7 +663,7 @@ class GeorgFormula(CheckedLayout, FormulaWriter):
                 )
                 marks.append([[float(u), float(v), 0.5] for u, v in q])
         other, extra = super()._own_marks(remaining, rng)
-        return other, extra + marks
+        return other, extra + marks + functions
 
     def _calibrate(self, glyphs):
         # Preserve the script anchors. Tall loops are limited inside
@@ -391,7 +675,11 @@ class GeorgFormula(CheckedLayout, FormulaWriter):
             c = class_of(g["c"])
             b = g["bbox"]
             height = b[3] - b[1]
-            if c == "y":
+            if c == "∫" and self.compact_limits and c in self.curves:
+                # The sampler can expand tall glyphs to 1.6 times their box
+                # width. Leave room for both scripts without shifting them.
+                b[2] -= 0.48 * (b[2] - b[0])
+            elif c == "y":
                 above = any(
                     left <= (b[0] + b[2]) / 2 <= r and 0 <= t - b[3] < height * 0.8
                     for left, t, r, _ in bars
@@ -400,7 +688,7 @@ class GeorgFormula(CheckedLayout, FormulaWriter):
                     b[1] -= height * 0.17
                     b[3] -= height * 0.17
                 else:
-                    b[3] += height * 0.37
+                    b[3] += height * (0.04 if self.compact_limits else 0.37)
                 b[1] -= height * 0.06
             elif c == "ξ" and "ξ" in self.curves and height > 850 and not bars:
                 # The long descending loop needs space. Keep MathJax's box
@@ -431,6 +719,14 @@ class GeorgFormula(CheckedLayout, FormulaWriter):
     def _compose_layout(self, glyphs, rng):
         if self.curves:
             self._calibrate(glyphs)
+        if self.motion:
+            self.motion.position(glyphs, class_of)
+        marks = []
+        if self.derivatives:
+            glyphs, marks = self._prime_marks(glyphs, rng)
+        if self.math_variants or self.math_rules:
+            glyphs, extra = self._pen_marks(glyphs, rng)
+            marks.extend(extra)
         # A previous collision correction can move a digit past the next
         # digit's centre. For a plain integer the reading order is unambiguous.
         # NFKC maps both italic l and script ell to l. Use the writer's
@@ -441,7 +737,11 @@ class GeorgFormula(CheckedLayout, FormulaWriter):
             for g in glyphs
         )
         try:
-            return super()._compose_layout(glyphs, rng)
+            result = super()._compose_layout(glyphs, rng)
+            if not marks:
+                return result
+            paths, missing = result
+            return paths + marks, missing
         finally:
             self._integer = False
             self._loop_l = False

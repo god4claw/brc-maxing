@@ -125,6 +125,16 @@ class NotebookRhythm(TestCase):
         self.assertFalse(continues("  " + line, line))
         self.assertFalse(continues("$" + "x+" * 20 + "1$", line))
 
+    def test_grid_preserves_rows_of_constraints(self):
+        line = "При обратном порядке область разбиваем при $x=2$"
+        self.assertFalse(continues(line, r"$0\le x\le 2$, $0\le y\le x^2$"))
+        self.assertTrue(continues(line, "$x$ и $y$ выбираем из области"))
+        self.assertFalse(
+            continues(
+                "Поменяем порядок интегрирования.", "Если точка лежит в области, то"
+            )
+        )
+
     def test_grid_moves_whole_words_and_keeps_formula_geometry(self):
         flow = GridFlow(Hand(self.style.rhythm, 24), 24)
         points = np.array([[0.0, 0.0], [1.0, -1.0], [2.0, 0.0]])

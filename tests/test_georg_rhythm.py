@@ -51,3 +51,20 @@ class GeorgRhythmTests(TestCase):
                 self.assertLessEqual(
                     np.linalg.norm(np.diff(u, axis=0), axis=1).max(), 0.130001
                 )
+
+    def test_shoulders_and_crossbar_survive_filter(self):
+        for seed in range(25):
+            for letter in ("м", "М"):
+                (stroke,) = self.draw(letter, seed)
+                y = stroke[:, 1]
+                tops = np.flatnonzero(np.diff(np.sign(np.diff(y))) > 0) + 1
+                self.assertEqual(len(tops), 2)
+                self.assertGreater(y[tops[0] : tops[1]].max() - y[tops].max(), 0.25)
+            bar, stem = self.draw("т", seed)
+            self.assertLess(np.linalg.norm(bar - stem[0], axis=1).min(), 0.06)
+            self.assertGreater(np.ptp(bar[:, 0]), 2 * np.ptp(bar[:, 1]))
+
+    def test_low_entry_is_one_stroke_and_space_lifts_pen(self):
+        connected = sum(len(self.draw("им", i)) == 1 for i in range(30))
+        self.assertGreater(connected, 15)
+        self.assertTrue(all(len(self.draw("и м", i)) == 2 for i in range(30)))

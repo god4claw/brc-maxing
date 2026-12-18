@@ -21,6 +21,16 @@ def continues(raw, following):
         return False
     if any(re.fullmatch(r"\$[^$]+\$[.,]?", s.strip()) for s in (raw, following)):
         return False
+    # Keep a lead-in to a calculation together. In particular do not orphan
+    # the final "то" of an if-clause, but allow ordinary prose to reflow.
+    if line.endswith((".", "!", "?")) and following.rstrip().endswith((", то", ":")):
+        return False
+    # A row of constraints starts a new calculation. Joining it to a
+    # preceding expression can make e.g. "x=2" and "0≤x" read as "x=20".
+    if any(
+        re.fullmatch(r"(?:\$[^$]+\$[.,;:]?\s*)+", s.strip()) for s in (line, following)
+    ):
+        return False
     if re.match(
         r"(?:[-•№—]|\d+[.)]|[а-яa-z]\)|Задача\b|Ответ\b|Решение\b)",
         following.strip(),
@@ -44,13 +54,29 @@ class Word:
 
 
 class GridFlow:
-    def __init__(self, hand, seed):
+    def __init__(self, hand, seed, context=None, gap_context=None, shear=0., pen_field=None):
+        self.pen_field = pen_field
+        self.shear = shear
+        self.context = context
+        self.gap_context = gap_context
         self.hand = hand
         self.rng = np.random.default_rng([seed, 913])
         self.pending = []
         self.width = 0
         self.previous = None
         self.lift = 0
+        self.row_rng = np.random.default_rng([seed, 923])
+        self.gap_offset = 0.0
+        self.begin_line()
+
+    def begin_line(self):
+        profile = getattr(self.hand, "proof", None)
+        if profile:
+            # The training statistic is a median of *visible* white gaps per
+            # row. Sampling each gap independently collapses that spread.
+            # Allow for nib width, short words and the final fit to the sheet.
+            residual = np.clip(self.row_rng.normal(), -1.35, 1.55)
+            self.gap_offset = 0.22 + min(profile.ordinary[1], 0.5) * residual
 
     def blank(self):
         return GRID * self.rng.uniform(1.45, 2.15)
@@ -64,13 +90,29 @@ class GridFlow:
         glued = word[0] in ".,:;!?" or attached
         gap = 0.0
         model = self.hand.model
+        calibrated = bool(getattr(self.hand, "proof", None))
+        if self.context is not None and not math and not glued:
+            from .ink_context import adjust
+
+            across = (model.margin[0] + self.width * model.height[0]) * GRID / 798
+            paths = adjust(paths, word, across, position, self.context, self.shear)
+            if self.pen_field is not None:
+                from .pen_field import refine
+
+                paths = refine(paths, word, self.pen_field)
+            bounds = np.concatenate(paths)
         if self.pending:
             if glued:
                 gap = 0.19
             else:
                 gap = self.hand.gap(self.previous, (math, word), position)
-                cells = gap * model.height[0] + self.rng.normal(0, 0.32)
-                gap = np.clip(cells, 0.77, 3.05) / model.height[0]
+                cells = gap * model.height[0] + self.rng.normal(
+                    0, 0.12 if calibrated else 0.32
+                )
+                if self.context is not None and self.gap_context is not None and not math and not self.previous[0]:
+                    pos = np.clip([across, position], 0, 1) - 0.5
+                    cells += np.clip(pos @ self.gap_context, -0.25, 0.25)
+                gap = np.clip(cells + self.gap_offset, 0.77, 3.05) / model.height[0]
         if not self.pending:
             self.edge = self.rng.uniform(1.015, 1.103)
 
@@ -78,9 +120,17 @@ class GridFlow:
         # Tilt about the centre. Do not bend fractions, indices or pen joins.
         if not glued:
             self.lift = np.clip(
-                0.44 * self.lift + self.rng.normal(0, 0.14), -0.29, 0.29
+                0.44 * self.lift + self.rng.normal(0, 0.10 if calibrated else 0.14),
+                -0.29,
+                0.29,
             )
-        slope = 0 if math else np.clip(self.rng.normal(0, 0.029), -0.06, 0.06)
+        slope = (
+            0
+            if math
+            else np.clip(
+                self.rng.normal(0, 0.014 if calibrated else 0.029), -0.06, 0.06
+            )
+        )
         slope = np.clip(slope, -0.44 / max(width, 1), 0.44 / max(width, 1))
         transform = np.array([[1.0, slope], [0.0, 1.0]])
         origin = [bounds[:, 0].min(), 0]
@@ -110,6 +160,7 @@ class GridFlow:
         )
 
     def take(self, wrap=False):
+        self.begin_line()
         stop = len(self.pending) - int(wrap)
         if wrap:
             # Carry short prepositions and a dash with the following word.

@@ -9,6 +9,15 @@ from app.style_math import GeorgFormula
 
 
 class FormulaTests(TestCase):
+    def test_multiple_integrals_keep_limits_and_region(self):
+        for tex, count in [(r"\iint_D", 2), (r"\iiint_0^1", 3)]:
+            first, *scripts = formulas._batch([tex])[0]["glyphs"]
+            prepared = formulas.prepare([(1, tex)])[tex]
+            self.assertEqual(prepared[count:], scripts)
+            self.assertEqual([g["c"] for g in prepared[:count]], ["222B"] * count)
+            self.assertEqual(prepared[0]["bbox"][:2], first["bbox"][:2])
+            self.assertEqual(prepared[count - 1]["bbox"][2:], first["bbox"][2:])
+
     def test_fraction_after_digit_and_cyrillic(self):
         # The old integer detector parsed the synthetic BAR / TEXT names as hex.
         with patch(
@@ -69,6 +78,19 @@ $\frac{1}{2}$"""
         self.assertNotEqual(samples[0], samples[6])
         for q in samples:
             self.assertTrue(np.isfinite(np.concatenate(q["strokes"])).all())
+
+    def test_compact_limits_preserve_script_anchors(self):
+        writer = object.__new__(GeorgFormula)
+        writer.curves = {"∫": []}
+        for compact in (False, True):
+            writer.compact_limits = compact
+            integral = dict(c="222B", bbox=[55, -1361, 944, 861])
+            upper = dict(c="34", bbox=[1066, -1567, 1379, -1088])
+            y = dict(c="1D466", bbox=[2158, -442, 2633, 205])
+            writer._calibrate([integral, upper, y])
+            self.assertEqual(upper["bbox"], [1066, -1567, 1379, -1088])
+            self.assertEqual(integral["bbox"][2] < 944, compact)
+            self.assertEqual(y["bbox"][3] < 250, compact)
 
     def test_xi_loop_has_room_only_on_the_baseline(self):
         writer = object.__new__(GeorgFormula)

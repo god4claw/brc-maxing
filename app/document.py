@@ -11,7 +11,9 @@ INKS = {"blue": "#1d409f", "black": "#15171c", "purple": "#6943b8", "green": "#1
 SIZES = {"a4": A4, "a5": A5, "letter": letter}
 
 
-def pdf(pages, ink="blue", paper="grid", outlines=False, size="auto"):
+def pdf(
+    pages, ink="blue", paper="grid", outlines=False, size="auto", *, pen_width=None
+):
     """Fit the same strokes to the selected sheet, preserving the aspect ratio."""
     native = letter if outlines else A4
     target = native if size == "auto" else SIZES[size]
@@ -31,7 +33,9 @@ def pdf(pages, ink="blue", paper="grid", outlines=False, size="auto"):
         if outlines:
             canvas.translate(0, letter[1])
             canvas.scale(letter[0] / lettering.W, -letter[1] / lettering.H)
-            canvas.setStrokeColor(HexColor("#aec0ca"))
+            canvas.setStrokeColor(
+                HexColor("#c8d6ed" if pen_width is not None else "#aec0ca")
+            )
             canvas.setLineWidth(0.47)
             if paper != "plain":
                 for i in range(57):
@@ -41,6 +45,19 @@ def pdf(pages, ink="blue", paper="grid", outlines=False, size="auto"):
                     for i in range(44):
                         x = i * lettering.GRID + 1
                         canvas.line(x, 0, x, lettering.H)
+            if pen_width is not None:
+                canvas.setStrokeColor(HexColor(INKS[ink]))
+                canvas.setLineWidth(pen_width)
+                canvas.setLineCap(1)
+                canvas.setLineJoin(1)
+                path = canvas.beginPath()
+                for points in page:
+                    path.moveTo(*points[0])
+                    for point in points[1:] or points:
+                        path.lineTo(*point)
+                canvas.drawPath(path, stroke=1, fill=0)
+                canvas.showPage()
+                continue
             canvas.setFillColor(HexColor(INKS[ink]))
             path = canvas.beginPath()
             for points in page:

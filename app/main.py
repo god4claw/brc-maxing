@@ -1,5 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
+import asyncio
 import json
 import logging
 import os
@@ -16,7 +17,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import ink, solver, archive, profile, lettering, pen, styles, formulas
+from . import ink, solver, archive, profile, lettering, pen, styles, formulas, writers
 from .document import pdf, INKS
 from .ink import ROOT
 
@@ -44,6 +45,13 @@ def db():
 with db() as con:
     archive.install(con)
     con.executescript("""
+        CREATE TABLE IF NOT EXISTS writers (
+          id TEXT PRIMARY KEY, name TEXT UNIQUE NOT NULL, model BLOB NOT NULL, info TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS writer_options (
+          writer TEXT REFERENCES writers(id) ON DELETE CASCADE,
+          variant TEXT NOT NULL, model BLOB NOT NULL, PRIMARY KEY(writer, variant)
+        );
         CREATE TABLE IF NOT EXISTS samples (
           id TEXT PRIMARY KEY, task TEXT, source BLOB, crop BLOB, ref BLOB, layout TEXT
         );
@@ -81,6 +89,7 @@ async def invalid(request, exc):
 @app.get("/api/state")
 def state():
     with db() as c:
+        saved = writers.listing(c)
         samples = archive.list_pages(c)
         vocabulary = c.execute(
             "SELECT COUNT(DISTINCT j.key) FROM lettering, json_each(lettering.shapes) AS j"
@@ -95,6 +104,8 @@ def state():
         samples=samples[::-1],
         vocabulary=vocabulary,
         stroke=True,
+        styles=list(styles.MODELS),
+        writers=saved,
         device=DEVICE,
         summary=profile.build(samples),
         works=works,
@@ -130,6 +141,27 @@ def background(fn):
     progress("В очереди")
     worker.submit(execute)
     return {"id": key}
+
+
+@app.post("/api/writers/scan")
+async def scan_writer(image: bytes = File()):
+    return await asyncio.get_running_loop().run_in_executor(worker, writers.scan, image)
+
+
+@app.post("/api/writers/vector")
+async def vector_writer(image: bytes = File()):
+    return await asyncio.get_running_loop().run_in_executor(worker, writers.vector_sample, image)
+
+
+@app.post("/api/writers")
+def train_writer(payload: writers.Enrollment):
+    return background(lambda progress: writers.build(db, payload, progress))
+
+
+@app.post("/api/writers/{key}/choose/{variant}")
+def choose_writer(key: str, variant: Literal["base", "scan", "lora", "contrast"]):
+    with db() as c:
+        return writers.choose(c, key, variant)
 
 
 @app.post("/api/samples")
@@ -192,10 +224,14 @@ def get_sample(key: str):
 
 @app.delete("/api/{table}/{key}")
 def delete(table: str, key: str):
-    if table not in ("samples", "works"):
+    if table not in ("samples", "works", "writers"):
         raise HTTPException(404)
     with db() as c:
         c.execute(f"DELETE FROM {table} WHERE id=?", (key,))
+    if table == "writers":
+        for task, job in list(jobs.items()):
+            if isinstance(job.get("result"), dict) and job["result"].get("id") == key:
+                jobs.pop(task, None)
     jobs.pop(key, None)
     return {"ok": True}
 
@@ -254,7 +290,13 @@ def run(
             solution=solution,
             pages=pages,
             warnings=[],
-            report={"format": "outlines", "size": size, "ink": color, "paper": paper},
+            report={
+                "format": "outlines",
+                "size": size,
+                "ink": color,
+                "paper": paper,
+                "pen_width": getattr(refs, "pen_width", None),
+            },
         )
         progress("Готовлю следующие страницы")
 
@@ -281,7 +323,11 @@ def run(
             )
         prefs = {}
         if style:
-            refs = styles.load(style)
+            if style.startswith("writer-"):
+                with db() as c:
+                    refs = writers.load(c, style)
+            else:
+                refs = styles.load(style)
         elif fragment is not None:
             progress("Восстанавливаю движения пера")
             refs = pen.fragment(fragment)
@@ -375,7 +421,7 @@ def submit(
     context: bool = Form(False),
     outlines: bool = Form(False),
     stroke: bool = Form(False),
-    style: Literal["georg"] | None = Form(None),
+    style: str | None = Form(None, max_length=64),
     fragment: bytes | None = File(None),
     attempts: int | None = Form(None),
     size: Literal["a4", "a5", "letter", "auto"] = Form("a4"),
@@ -388,6 +434,10 @@ def submit(
     if paper is None:
         paper = "plain" if style else "grid"
     if style:
+        if style not in styles.MODELS:
+            with db() as c:
+                if not writers.exists(c, style):
+                    raise HTTPException(422, "Личный профиль не установлен.")
         if fragment is not None or outlines:
             raise ValueError("Выберите один источник почерка.")
         personal = stroke = True
@@ -492,7 +542,9 @@ def download(
     if ink not in INKS:
         raise ValueError("Некорректный цвет")
     return Response(
-        pdf(doc["pages"], ink, paper, outlines, size),
+        pdf(
+            doc["pages"], ink, paper, outlines, size, pen_width=report.get("pen_width")
+        ),
         media_type="application/pdf",
         headers={
             "Content-Disposition": 'attachment; filename="brs-preview.pdf"'

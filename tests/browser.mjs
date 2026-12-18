@@ -40,7 +40,53 @@ try {
     .getByRole("img", { name: "Рукописная страница" })
     .screenshot();
   await button("Свой текст").click();
-  await button("Классический").click();
+  // Private checkouts may select a bundled profile on launch.
+  const currentStyle = page.locator("aside button.style").first();
+  await currentStyle.click();
+  await button("Создать профиль").click();
+  const full = page.getByLabel("Полный профиль · от четырёх страниц");
+  assert(await full.isChecked());
+  await page.getByLabel("Имя профиля").fill("Листы");
+  const sampleRoute = "**/api/writers/scan";
+  await page.route(sampleRoute, async route => route.fulfill({
+    json: [1, 1, 2, 3, 4].map((n, i) => ({
+      page: n, page_id: String(n).repeat(64), label: "проверка" + "а".repeat(i),
+      trace: [[0, 0, 0], [1, 1, 1]],
+      image: image.toString("base64"),
+    }))
+  }));
+  await page.locator('.writer-file input').setInputFiles({
+    name:"sample.png",mimeType:"image/png",buffer:image
+  });
+  for (let i=1;i<=4;i++) await page.getByLabel("Подтвердить строку " + i).check();
+  assert(await button("Создать профиль · выбрано 4").isDisabled());
+  await page.getByLabel("Подтвердить строку 5").check();
+  await page.getByText(/Страниц для настройки — 4/).waitFor();
+  assert(await button("Создать профиль · выбрано 5").isEnabled());
+  await page.unroute(sampleRoute);
+  await button("Планшет").click();
+  const quick = page.getByLabel("Быстрый профиль без дообучения");
+  assert(!(await quick.isChecked()));
+  await quick.check();
+  await page.getByText(/Веса модели останутся прежними/).waitFor();
+  await page.getByLabel("Сравнить два варианта без обучения").check();
+  await page.getByText(/Проверьте наклон и соединения букв/).waitFor();
+  assert(!(await quick.isChecked()));
+  const pad = page.locator(".writer-pad");
+  const rect = await pad.boundingBox();
+  await page.mouse.move(rect.x + 12, rect.y + 12);
+  await page.mouse.down();
+  await page.mouse.move(rect.x + 42, rect.y + 53, { steps: 12 });
+  await page.mouse.up();
+  await button("Добавить строку").click();
+  assert.equal(await page.getByLabel("Подпись 1").inputValue(), "мягкий свет");
+  await page.getByText(/Для первой пробы нужно ещё записей/).waitFor();
+  assert(await button("Создать профиль · выбрано 1").isDisabled());
+  await button("Закрыть").click();
+  await currentStyle.click();
+  await button("georg-studio2").click();
+  await button("georg-studio2").waitFor();
+  await currentStyle.click();
   await button("georg").click();
   assert.equal(await page.getByLabel("Вариантов на фразу").inputValue(), "6");
   assert.equal(
@@ -147,6 +193,8 @@ try {
   await button("Закрыть").click();
   await page.reload();
   if ((await (await page.request.get(base + "/api/state")).json()).stroke) {
+    await currentStyle.click();
+    await page.getByRole("dialog").getByRole("button", { name: "Штрихи из архива" }).click();
     await button("Штрихи из архива").waitFor();
   } else {
     await button("Мой почерк").nth(1).waitFor();

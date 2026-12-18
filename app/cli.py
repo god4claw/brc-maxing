@@ -5,7 +5,7 @@ import json
 import sys
 import secrets
 from pathlib import Path
-from . import archive, profile, ink, solver, lettering, pen, styles, formulas
+from . import archive, profile, ink, solver, lettering, pen, styles, formulas, writers
 from .main import db, save_work
 from uuid import uuid4
 from .document import pdf, INKS
@@ -41,6 +41,7 @@ def cli():
     add.add_argument("files", type=Path, nargs="+")
     add.add_argument("--task", default="")
     subs.add_parser("list")
+    subs.add_parser("writers", help="Профили локального редактора")
     view = subs.add_parser("view")
     view.add_argument("id")
     view.add_argument("output", type=Path)
@@ -103,6 +104,8 @@ def cli():
         choices=styles.MODELS,
         help="Use a bundled handwriting adapter without the archive",
     )
+    style.add_argument("--writer", help="Имя личного профиля из редактора")
+    style.add_argument("--adapter", type=Path, help="Свой файл из training.fit_lora")
     style.add_argument("--outlines", action="store_true")
     style.add_argument("--stroke", action="store_true")
     style.add_argument(
@@ -136,6 +139,15 @@ def cli():
             output=str(args.output.resolve()), work_id=args.id, preview=args.preview
         )
     if args.action == "render":
+        if args.writer is not None:
+            with db() as c:
+                match = c.execute("SELECT id FROM writers WHERE name=?", (args.writer,)).fetchone()
+                if not match:
+                    raise ValueError("Такого профиля нет. Список имён доступен через brc writers.")
+                args.style = match[0]
+                local_writer = writers.load(c, args.style)
+        if args.adapter:
+            args.style = "local-adapter"
         args.attempts = args.attempts or (6 if args.style else 2)
         preview = args.output.with_suffix(".preview.pdf")
         alternate = None
@@ -177,6 +189,8 @@ def cli():
     if args.action == "schema":
         return archive.Notes.model_json_schema()
     with db() as c:
+        if args.action == "writers":
+            return writers.listing(c)
         if args.action == "calibrate":
             return {
                 "regions": lettering.calibrate(
@@ -231,12 +245,14 @@ def cli():
     color = args.ink or ("black" if args.fragment or args.style else pref["ink"])
     paper = args.paper or ("plain" if args.style else pref["paper"])
 
+    pen_width = None
+
     def write_pdfs(sheets, contours, partial):
         targets = [(preview if partial else args.output, color)]
         if alternate:
             targets.append((second_preview if partial else second, other))
         for path, shade in targets:
-            data = pdf(sheets, shade, paper, contours, args.size)
+            data = pdf(sheets, shade, paper, contours, args.size, pen_width=pen_width)
             with path.open("xb") as file:
                 file.write(data)
             if partial:
@@ -256,12 +272,17 @@ def cli():
 
     if args.fragment or args.stroke or args.style:
         refs = (
-            styles.load(args.style)
+            local_writer
+            if args.writer is not None
+            else styles.load_adapter(args.adapter)
+            if args.adapter
+            else styles.load(args.style)
             if args.style
             else pen.select(
                 pen.fragment(args.fragment.read_bytes()) if args.fragment else refs
             )
         )
+        pen_width = getattr(refs, "pen_width", None)
         result, warnings, extra = pen.generate(
             solution, refs, log, seed, args.attempts, on_page=write_preview, paper=paper
         )

@@ -5,8 +5,13 @@ import numpy as np
 from . import ink, nib, styles, formulas, legibility
 from .nib import outline as outline
 from .grid import GridFlow, continues
+from .calculations import Calculations
 from .rhythm import Hand, fit_sheet
+from .numero import Numero
+from .lettering import GRID
 from .transfer import Profile, slant as slant
+
+HEADING = re.compile(r"(Задача\s*)?№\s*(\d+(?:\.\d+)*)(\.?)")
 
 
 def fragment(raw):
@@ -137,9 +142,24 @@ class Writer:
         self.rng = np.random.default_rng(seed)
         self.seed = seed
         self.calls = 0
+        self.numero = (
+            Numero(refs.numero) if getattr(refs, "numero", None) is not None else None
+        )
+        self.heading = None
+        self.number_rng = np.random.default_rng([seed, 3661])
+        self.history = None
+        if getattr(refs, "variation_fields", None) is not None:
+            from .hand_variation import Repetitions
+
+            self.history = Repetitions(seed, getattr(refs, "repeat_thresholds", None))
+
         self.attempts = attempts
         self.script = getattr(refs, "script", {})
         self.model = None if self.script else ink.pen_model()
+        if getattr(refs, "pen_lora", None) is not None:
+            from .adapters import adapted
+
+            self.model = adapted(self.model, refs.pen_lora)
         self.writer = None
         self.metrics = []
         if isinstance(refs, styles.Style):
@@ -234,23 +254,45 @@ class Writer:
         if getattr(self, "script", None):
             from .script import render
 
-            result = render(
-                self.script,
-                text,
-                self.spacing,
-                self.seed + self.calls + 1,
-                self.attempts,
-                self.refs.variation,
-                flow=self.refs.flow,
-                georg=getattr(self.refs, "name", None) == "georg",
-            )
+            from .cursive import generate as cursive
+
+            def draw(seed):
+                if getattr(self.refs, "forms", None):
+                    return cursive(
+                        self.refs, text, seed, self.attempts,
+                        history=getattr(self, "history", None),
+                    )
+                return render(
+                    self.script, text, self.spacing, seed, self.attempts,
+                    self.refs.variation, flow=self.refs.flow,
+                    notebook_caps=getattr(self.refs, "name", None) == "georg-studio2",
+                    georg=getattr(self.refs, "name", None) in ("georg", "georg-studio", "georg-studio2"),
+                )
+
+            seed = self.seed + self.calls + 1
+            result = draw(seed)
             if result is not None:
                 score, paths, joins = result
+                retries = 0
+                weights = getattr(self.refs, "width_fit", None)
+                if weights is not None:
+                    from .proportions import adjust
+                    from .script import evaluate
+
+                    # A second draw must not advance a cursive repetition history.
+                    if score >= 1 and getattr(self, "history", None) is None:
+                        retries = 1
+                        other = draw(seed + 1000003)
+                        if other is not None and other[0] < score:
+                            score, paths, joins = other
+                    fitted = adjust(text, paths, weights)
+                    if fitted is not paths and evaluate(fitted, text) < 1:
+                        paths = fitted
                 self.calls += 1
                 self.metrics.append(
                     dict(
-                        retries=0,
-                        repaired=False,
+                        retries=retries,
+                        repaired=bool(retries and score < 1),
                         linked=False,
                         fallback=False,
                         script=True,
@@ -258,6 +300,14 @@ class Writer:
                     )
                 )
                 return paths, score >= 1.0
+            fallback = getattr(self.refs, "neural_fallback", None)
+            if fallback is not None:
+                # Keep the alphabet's formula conditioning and pen state intact.
+                neural = Writer(fallback, self.seed + self.calls, self.attempts)
+                result = neural.prose(text)
+                self.calls += neural.calls
+                self.metrics.extend(neural.metrics)
+                return result
         tiny = len(text) < 4 or text.startswith("№")
         prompt = text + " тогда получим" if tiny else text
         self.calls += 1
@@ -307,7 +357,9 @@ class Writer:
                     pass
 
                 composer = StandardFormula
-                if isinstance(self.refs, styles.Style) and self.refs.name == "georg":
+                if isinstance(self.refs, styles.Style) and (
+                    self.refs.name == "georg" or self.refs.curves
+                ):
                     from .style_math import GeorgFormula
 
                     composer = GeorgFormula
@@ -318,7 +370,18 @@ class Writer:
                 )
 
                 if isinstance(self.refs, styles.Style):
+                    if self.refs.pen_field is not None:
+                        from .symbol_motion import SymbolMotion
+
+                        self.writer.motion = SymbolMotion(self.seed, self.refs.name == "georg-studio2")
                     self.writer.curves = self.refs.curves
+                    self.writer.math_variants = self.refs.math_variants
+                    self.writer.math_functions = self.refs.math_functions
+                    self.writer.derivatives = self.refs.derivatives
+                    self.writer.math_rules = self.refs.math_rules
+                    self.writer.math_spacing = self.refs.math_spacing
+                    self.writer.compact_limits = self.refs.compact_limits
+                    self.writer.monoline = self.refs.pen_width is not None
                 self.writer.boxes = getattr(self, "boxes", {})
             paths, missing = self.writer.compose(text, self.rng)
             if not paths or missing:
@@ -326,36 +389,55 @@ class Writer:
             return [np.asarray(p) / X_HEIGHT_EM for p in paths], False
         if text in {".", ",", ":", ";", "!", "?"}:
             return self.part(True, text)
-        heading = re.fullmatch(r"(Задача\s*)?№\s*(\d+)(\.?)", text)
+        heading = HEADING.fullmatch(text)
         if heading:
             title, digits, dot = heading.groups()
             paths, warn = self.prose(title.strip()) if title else ([], False)
             x = max((a[:, 0].max() for a in paths), default=-1.25) + 1.25
-            # Write the numero sign independently of the word model, which
-            # regularly reads its own tilde as №.
-            theta = np.linspace(0, 2 * np.pi, 20)
-            sign = [
-                np.array(
-                    [
-                        [0, 0],
-                        [0.04, -0.78],
-                        [0.01, -1.55],
-                        [0.23, -1.19],
-                        [0.71, -0.51],
-                        [1, -0.04],
-                        [1.04, -0.65],
-                        [1.02, -1.64],
-                    ]
-                ),
-                np.stack(
-                    [1.51 + 0.26 * np.cos(theta), -1.10 + 0.30 * np.sin(theta)], 1
-                ),
-                np.array([[1.25, -0.53], [1.79, -0.56]]),
-            ]
-            paths.extend(p + [x, 0] for p in sign)
             number, _ = self.part(True, digits)
-            offset = x + 2.25 - min(p[:, 0].min() for p in number)
-            paths.extend(p + [offset, 0] for p in number)
+            if getattr(getattr(self, "refs", None), "name", None) == "georg-studio2":
+                from .symbol_motion import notebook_number
+
+                sign, self.last_number = notebook_number(number, self.number_rng, getattr(self, "last_number", None))
+                paths.extend(p + [x, 0] for p in sign)
+            elif getattr(self, "numero", None):
+                self.heading = self.numero.draw(self.number_rng)
+                offsets = getattr(getattr(self, "refs", None), "numero_alignment", None)
+                alignment = (
+                    None
+                    if offsets is None
+                    else offsets[min(3, len(digits.split(".")[0])) - 1]
+                )
+                paths.extend(p + [x, 0] for p in self.heading.attach(number, alignment))
+            else:
+                # Write the numero sign independently of the word model, which
+                # regularly reads its own tilde as №.
+                theta = np.linspace(0, 2 * np.pi, 20)
+                sign = [
+                    np.array(
+                        [
+                            [0, 0],
+                            [0.04, -0.78],
+                            [0.01, -1.55],
+                            [0.23, -1.19],
+                            [0.71, -0.51],
+                            [1, -0.04],
+                            [1.04, -0.65],
+                            [1.02, -1.64],
+                        ]
+                    ),
+                    np.stack(
+                        [1.51 + 0.26 * np.cos(theta), -1.10 + 0.30 * np.sin(theta)], 1
+                    ),
+                    np.array([[1.25, -0.53], [1.79, -0.56]]),
+                ]
+                if getattr(self, "history", None) is not None:
+                    sign = self.refs.variation_fields.apply(
+                        sign, "№", self.number_rng, 0.6
+                    )
+                paths.extend(p + [x, 0] for p in sign)
+                offset = x + 2.25 - min(p[:, 0].min() for p in number)
+                paths.extend(p + [offset, 0] for p in number)
             if dot:
                 paths.append(np.array([[max(p[:, 0].max() for p in paths) + 0.28, 0]]))
             return paths, warn
@@ -448,12 +530,19 @@ def generate(text, refs, progress, seed, attempts=2, on_page=None, *, paper=None
     writer = Writer(refs, seed, attempts)
     writer.boxes = boxes
     weight = getattr(refs, "weight", 1.0)
+    pen_width = getattr(refs, "pen_width", None)
     rng = writer.rng
     pages = []
     page = []
     rhythm = getattr(refs, "rhythm", None)
-    hand = Hand(rhythm, seed) if rhythm else None
-    grid = GridFlow(hand, seed) if hand and paper == "grid" else None
+    profile = getattr(refs, "proof_rhythm", None) if paper == "grid" else None
+    hand = Hand(rhythm, seed, profile) if rhythm else None
+    grid = (
+        GridFlow(hand, seed, getattr(refs, "grid_context", None), getattr(refs, "gap_context", None), getattr(refs, "word_shear", 0.0), getattr(refs, "pen_field", None))
+        if hand and paper == "grid" else None
+    )
+    offsets = getattr(refs, "calculation_offsets", None)
+    calculations = Calculations(offsets, hand.model, seed) if grid and offsets else None
     baseline = hand.top if hand else 55
     bottom = 3
     warnings = []
@@ -462,9 +551,12 @@ def generate(text, refs, progress, seed, attempts=2, on_page=None, *, paper=None
 
     factor, limit = density(rows, 0) if hand else (1.0, 1059)
     heights = []
+    opening = None
+    block_left = None
 
     def finish(start):
-        nonlocal page, baseline, bottom, factor, limit
+        nonlocal page, baseline, bottom, factor, limit, block_left
+        block_left = None
         if page:
             if len(pages) >= 10:
                 raise ValueError("Разделите работу на части до 10 листов.")
@@ -487,9 +579,10 @@ def generate(text, refs, progress, seed, attempts=2, on_page=None, *, paper=None
         page = []
 
     def place(parts, center, indent, final=False, proof=None):
-        nonlocal baseline, bottom
+        nonlocal baseline, bottom, opening, block_left
         if not parts:
             return
+        heading = getattr(writer, "heading", None) if center and grid else None
         a = np.concatenate(parts)
         low, high = a.min(0), a.max(0)
         width = high[0] - low[0]
@@ -501,6 +594,22 @@ def generate(text, refs, progress, seed, attempts=2, on_page=None, *, paper=None
                 # Long lines end near the margin, never at one fixed column.
                 edge = grid.rng.uniform(778, 804)
                 height = min(height, (edge - left) / max(1, width))
+            if heading:
+                left = np.clip(
+                    heading.center * GRID - width * height / 2, 20, 804 - width * height
+                )
+            elif opening is not None:
+                left = max(20, min(opening.first_left * GRID, 804 - width * height))
+            elif block_left is not None and not center and not raw.startswith("  "):
+                # Stay near the first equation throughout this solution. Keep
+                # explicit indents and room for long expressions.
+                left = min(0.54 * block_left + 0.46 * left, 804 - width * height)
+            elif center and getattr(refs, "center_number", False):
+                left = (827 - width * height) / 2 + rng.uniform(-18, 18)
+            if offset and not raw.startswith("  "):
+                left = np.clip(
+                    left + GRID * np.clip(offset, -0.8, 3.2), 20, 804 - width * height
+                )
             # Tilt the entire row together, including limits and fraction bars.
             parts = [p @ np.array([[1.0, slope], [0.0, 1.0]]) for p in parts]
             a = np.concatenate(parts)
@@ -510,7 +619,20 @@ def generate(text, refs, progress, seed, attempts=2, on_page=None, *, paper=None
             height = min(rng.uniform(9.2, 9.85), (803 - left) / max(1, width))
             if center:
                 left = (827 - width * height) / 2 + rng.uniform(-24, 10)
-        y = max(baseline, bottom + 2.8 - low[1] * height)
+        # Leave space for the pen on both rows. A lower integral limit
+        # can otherwise look like an exponent on the line below.
+        clearance = 2.8
+        if grid and pen_width and getattr(refs, "math_rules", ()):
+            clearance = max(clearance, 3.25 * pen_width)
+        y = max(baseline, bottom + clearance - low[1] * height)
+        if page and rows[i - 1].strip():
+            if heading:
+                y = bottom + max(clearance, heading.before * GRID) - low[1] * height
+            elif opening is not None:
+                y = bottom + max(clearance, opening.after * GRID) - low[1] * height
+        if heading or opening is not None:
+            baseline = y
+        opening = None
         if height < 5.4:
             raise ValueError("Разбейте длинную формулу.")
         # A compressed row needs a finer pen to keep the counters of letters open.
@@ -527,6 +649,13 @@ def generate(text, refs, progress, seed, attempts=2, on_page=None, *, paper=None
             return scale * (1 + 0.068 * np.sin(phase))
 
         def contours(y):
+            if pen_width is not None:
+                return [
+                    nib.centerline((path - [low[0], 0]) * height + [left, y], pen_width)
+                    .round(3)
+                    .tolist()
+                    for path in parts
+                ]
             return [
                 outline((path - [low[0], 0]) * height + [left, y], pressure(path))
                 .round(2)
@@ -553,6 +682,8 @@ def generate(text, refs, progress, seed, attempts=2, on_page=None, *, paper=None
         if height < 7 or y + low[1] * height < 1:
             warnings.append(source_line)
         if proof:
+            if calculations and calculations.carry:
+                proof["carry"] = calculations.carry
             # Convert the gaps once, using the final fitted row height.
             proof["spaces"] = [(idx, gap * height) for idx, gap in proof["spaces"]]
         proof_rows.append(
@@ -565,6 +696,9 @@ def generate(text, refs, progress, seed, attempts=2, on_page=None, *, paper=None
             )
         )
         page.extend(ink_row)
+        opening = heading
+        if heading:
+            block_left = heading.first_left * GRID
         bottom = y + high[1] * height
         if hand:
             heights.append(height)
@@ -572,17 +706,31 @@ def generate(text, refs, progress, seed, attempts=2, on_page=None, *, paper=None
         else:
             baseline = max(baseline + 38.3, y + 33)
 
-    for i, raw in enumerate(rows):
+    planned = (
+        calculations.rows(rows, boxes, lambda: factor)
+        if calculations
+        else ((i, row, None) for i, row in enumerate(rows))
+    )
+    for i, raw, offset in planned:
         progress(f"Пишу по образцу · {i + 1} из {len(rows)}")
         line = raw.strip()
         if line == "---":
+            opening = None
             finish(i + 1)
             continue
         if not line:
+            block_left = None
+            opening = None
             baseline += grid.blank() if grid else 19
             continue
-        center = bool(re.fullmatch(r"(?:Задача\s*)?№\s*\d+\.?", line))
-        if grid and center and page and rows[i - 1].strip():
+        center = bool(HEADING.fullmatch(line))
+        if (
+            grid
+            and center
+            and page
+            and rows[i - 1].strip()
+            and not getattr(writer, "numero", None)
+        ):
             baseline += grid.blank()
         tail = line
         parts = []
@@ -593,7 +741,8 @@ def generate(text, refs, progress, seed, attempts=2, on_page=None, *, paper=None
         )
         for math, word in tokens(line, hand and not center):
             try:
-                strokes, warn = writer.part(math, word)
+                ink_word = word + calculations.carry if math and calculations else word
+                strokes, warn = writer.part(math, ink_word)
             except ValueError as exc:
                 raise ValueError(f"Строка {i + 1} · {exc}") from exc
             if warn:
@@ -666,6 +815,8 @@ def generate(text, refs, progress, seed, attempts=2, on_page=None, *, paper=None
     finish(len(rows))
     if not pages or len(pages) > 10:
         raise ValueError("Укажите текст объёмом от 1 до 10 листов.")
+    motion = getattr(refs, "motion", None)
+    postures = getattr(motion, "documents", None)
     return (
         pages,
         sorted(set(warnings)),
@@ -674,8 +825,44 @@ def generate(text, refs, progress, seed, attempts=2, on_page=None, *, paper=None
             engine="stroke-v2",
             attempts=attempts,
             references=len(writer.refs),
-            word_gap=rhythm.ordinary[0] / rhythm.height[0] if hand else writer.spacing,
+            word_gap=hand.model.ordinary[0] / hand.model.height[0]
+            if hand
+            else writer.spacing,
             pen_weight=weight,
+            pen_width=pen_width,
+            word_context=getattr(refs, "word_model", None) is not None,
+            gesture_variants=sum(map(len, getattr(refs, "gestures", {}).values())),
+            math_variants=sum(map(len, getattr(refs, "math_variants", {}).values())),
+            math_functions=sum(map(len, getattr(refs, "math_functions", {}).values())),
+            derivative_samples=sum(map(len, getattr(refs, "derivatives", {}).values())),
+            calculation_wraps=calculations.wraps if calculations else 0,
+            numero_samples=len(writer.numero.examples)
+            if getattr(writer, "numero", None)
+            else 0,
+            math_symbols=len(getattr(refs, "math_variants", {})),
+            math_rules=len(getattr(refs, "math_rules", ())),
+            motion_context=motion is not None,
+            paired_spellings=len(refs.word_pairs.words)
+            if getattr(refs, "word_pairs", None)
+            else 0,
+            proof_rhythm=profile is not None,
+            bridge_context=bool(getattr(motion, "bridges", None)),
+            word_patterns=len(getattr(motion, "patterns", {})),
+            density_ranking=bool(
+                getattr(getattr(refs, "ink_reader", None), "density", None)
+            )
+            and attempts > 1,
+            writing_postures=0 if postures is None else len(postures),
+            repeat_calibration=bool(getattr(refs, "repeat_thresholds", None)),
+            visual_ranking=getattr(refs, "ink_reader", None) is not None
+            and attempts > 1,
+            repeated_words=writer.history.repeated if writer.history else 0,
+            repeat_reselections=writer.history.changed if writer.history else 0,
+            repeat_retries=writer.history.retried if writer.history else 0,
+            near_repeats=writer.history.near if writer.history else 0,
+            copy_repeats=writer.history.copies if writer.history else 0,
+            constrained_letters=getattr(refs, "body_script", None) is not None,
+            contextual_offsets=getattr(refs, "offsets", None) is not None,
             segments=len(writer.metrics),
             scripted=sum(int(r.get("script", False)) for r in writer.metrics),
             pen_joins=sum(r.get("joins", 0) for r in writer.metrics),

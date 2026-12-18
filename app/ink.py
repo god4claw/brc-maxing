@@ -32,7 +32,7 @@ def photo(raw):
         raise ValueError("Нужно читаемое фото JPG или PNG до 16 МБ и 32 Мп.") from None
 
 
-def scan(data):
+def scan(data, *, training_crops=False):
     """Estimate row spacing and indentation. Keep row boxes and candidate crops across the page."""
     gray = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_GRAYSCALE)
     h, w = gray.shape
@@ -123,6 +123,15 @@ def scan(data):
             top = (rows[i - 1][1] + a) // 2 if i else 0
             end = (b + rows[i + 1][0]) // 2 if i + 1 < len(rows) else h
             crop = gray[max(top, a - 2 * (b - a)) : min(end, b + 2 * (b - a))]
+        elif training_crops:
+            # Density often misses the tops of loops and the ends of descenders.
+            # Keep more context for tracing without including adjacent line bodies.
+            pad = max(pad, (b - a) // 2)
+            top = (rows[i - 1][1] + a) // 2 if i else 0
+            end = (b + rows[i + 1][0]) // 2 if i + 1 < len(rows) else h
+            crop = gray[
+                max(a - pad, top) : min(b + pad, end), max(0, left - pad) : right + pad
+            ]
         else:
             crop = gray[max(a - pad, 0) : b + pad, max(0, left - pad) : right + pad]
         ratio = crop.shape[1] / crop.shape[0]

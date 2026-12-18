@@ -53,5 +53,8 @@ fi
 python3.12 brc.py install
 .venv/bin/python brc.py doctor --device cpu
 .venv/bin/python brc.py skill "$host"
-.venv/bin/python scripts/check-georg.py "$HOME/.$host/skills/brc-maxing/scripts/brc"
-echo "Готово. Откройте новый чат в $host и попросите brc-maxing оформить текст почерком georg на листе в клетку."
+style=georg
+if [[ -f .data/models/georg-studio.pt ]]; then style=georg-studio; fi
+if [[ -f models/georg-studio2.pt ]]; then style=georg-studio2; fi
+.venv/bin/python scripts/check-georg.py "$HOME/.$host/skills/brc-maxing/scripts/brc" "$style"
+echo "Готово. Откройте новый чат в $host и попросите brc-maxing оформить текст почерком $style на листе в клетку."

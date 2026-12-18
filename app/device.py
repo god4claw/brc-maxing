@@ -41,6 +41,9 @@ if __name__ == "__main__":
     paths[root / "models/georg.pt"] = (
         "68ffb21fe2ea57925bab65101ba8a0bea215c9afe47c7fc3adfae73e2ecf60b7"
     )
+    paths[root / "models/georg-studio2.pt"] = (
+        "dc068f7851cdca52582d9fa7d1bab5096a983daf208a3e4bb6cb8fafd85d7a65"
+    )
     for f, sha in paths.items():
         if not f.is_file():
             raise SystemExit(f"Не найден файл {f}. Проверьте установку проекта.")
@@ -55,7 +58,8 @@ if __name__ == "__main__":
 
     probe()
     load("georg")
-    print("MathJax и адаптер georg проверены.")
+    load("georg-studio2")
+    print("MathJax и профили georg и georg-studio2 проверены.")
 
     network()
     ink.pen_model()

@@ -70,7 +70,18 @@ def smooth(controls):
     return np.vstack([p[ix] + (p[ix + 1] - p[ix]) * f[:, None], p[-1:]])
 
 
-def glyph(curves, rng, tilt, pace, base, mode=None, *, variation=1.0, jitter=True):
+def glyph(
+    curves,
+    rng,
+    tilt,
+    pace,
+    base,
+    mode=None,
+    *,
+    variation=1.0,
+    jitter=True,
+    angular=False,
+):
     # Deform in space. Coincident points on a loop should move together.
     w = pace * np.clip(rng.normal(1, 0.105 * variation), 0.79, 1.22)
     h = np.clip(rng.normal(1, 0.10 * variation), 0.79, 1.22)
@@ -83,12 +94,17 @@ def glyph(curves, rng, tilt, pace, base, mode=None, *, variation=1.0, jitter=Tru
         if mode:
             a += strength * np.asarray(mode[i])
         x, y = a.T.copy()
-        a[:, 0] = w * x - lean * y + bend * np.sin(y * 2.7)
+        a[:, 0] = w * x - lean * y + bend * (1 if jitter else 0.24) * np.sin(y * 2.7)
         a[:, 1] = h * y + base + roll * x
         if len(a) > 3:
             noise = rng.normal(0, 0.031 * variation, a.shape)
             if jitter:
                 a += np.clip(noise, -0.07, 0.07)
+        if angular and len(a) >= 3:
+            delta = np.diff(a, axis=0)
+            delta /= np.maximum(np.linalg.norm(delta, axis=1, keepdims=True), 1e-7)
+            corners = np.flatnonzero((delta[1:] * delta[:-1]).sum(1) < -0.48) + 1
+            a = np.insert(a, corners, a[corners], axis=0)
         result.append(smooth(a))
     return result
 
@@ -136,18 +152,125 @@ def soften(path):
     t = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))]
     if t[-1] < 0.20:
         return path
-    u = np.linspace(0, t[-1], int(np.ceil(t[-1] / 0.045)) + 1)
+    u = np.linspace(0, t[-1], int(np.ceil(t[-1] / 0.030)) + 1)
     p = np.column_stack([np.interp(u, t, col) for col in path.T])
-    # Linear extrapolation preserves the tangent at each end. The short
-    # symmetric kernel rounds small kinks without shifting a straight section.
-    a = np.pad(p, ((3, 3), (0, 0)), mode="reflect", reflect_type="odd")
-    weights = np.array([1, 6, 15, 20, 15, 6, 1]) / 64
-    result = np.column_stack([np.convolve(col, weights, "valid") for col in a.T])
-    result[[0, -1]] = path[[0, -1]]
+
+    # Keep deliberate reversals. A real corner has two long, stable arms
+    # and turns the same way when measured at two different scales.
+    def turns(radius):
+        pad = np.pad(p, ((radius, radius), (0, 0)), mode="edge")
+        a = p - pad[: -2 * radius]
+        b = pad[2 * radius :] - p
+        return (a * b).sum(1) / np.maximum(
+            1e-8, np.linalg.norm(a, axis=1) * np.linalg.norm(b, axis=1)
+        )
+
+    v = turns(3)
+    corners = (v < -0.42) & (turns(6) < -0.50)
+    peaks = np.flatnonzero(corners & (v < np.roll(v, 1)) & (v <= np.roll(v, -1)))
+    keep = [0]
+    for i in peaks:
+        if i - keep[-1] >= 4 and len(p) - 1 - i >= 4:
+            keep.append(int(i))
+    keep.append(len(p) - 1)
+    # Odd reflection makes the two sides meet at the vertex without
+    # dragging a corner or a pen lift towards its neighbours.
+    weights = np.exp(-0.5 * (np.arange(-9, 10) * u[1] / 0.115) ** 2)
+    weights /= weights.sum()
+    result = p.copy()
+    for lo, hi in zip(keep, keep[1:]):
+        if hi - lo < 5:
+            continue
+        pad = np.pad(
+            p[lo : hi + 1], ((9, 9), (0, 0)), mode="reflect", reflect_type="odd"
+        )
+        result[lo : hi + 1] = np.column_stack(
+            [np.convolve(col, weights, "valid") for col in pad.T]
+        )
+    result[keep] = p[keep]
+    # Give a vertex a small pen radius, never a large circular turn.
+    result[1:-1] = 0.25 * result[:-2] + 0.5 * result[1:-1] + 0.25 * result[2:]
     return result
 
 
-def line(atlas, text, spacing, rng, variation, flow=False, *, georg=False):
+def flowing_bridge(left, end, right=None):
+    """Cubic tangent to the exit stroke. Stop on the rim for a pen lift."""
+    start = left[-1]
+    chord = end - start
+    size = np.linalg.norm(chord)
+    if size < 1e-8:
+        return np.stack([start, end])
+
+    def tangent(v):
+        direction = v / max(np.linalg.norm(v), 1e-8)
+        return (
+            direction
+            * min(size * 0.39, 0.15)
+            * np.clip(0.62 + direction @ chord / size, 0.12, 1.0)
+        )
+
+    a = tangent(start - left[-min(4, len(left))])
+    b = tangent(right[min(3, len(right) - 1)] - end if right is not None else chord)
+    t = np.linspace(0, 1, 13)[:, None]
+    return (
+        start + (3 * t**2 - 2 * t**3) * chord + 3 * t * (1 - t) * ((1 - t) * a - t * b)
+    )
+
+
+def link_letter(paths, letter, prev, c, x):
+    """Continue into a low entry or touch a stem. Lift after a closed loop."""
+    left = paths[-1]
+    first = letter[0]
+    start = left[-1]
+    if prev in "орьб" and start[0] < x - 0.12:
+        # Resume on a closed loop with a short upstroke into the next letter.
+        rim = left[left[:, 1] > -0.75]
+        if not len(rim):
+            return 0
+        start = rim[np.argmax(rim[:, 0] - 0.2 * np.abs(rim[:, 1] + 0.3))]
+        dx, dy = first[0] - start
+        if not 0.015 < dx < 0.52 or abs(dy) > 0.55 or c in "тсаод":
+            return 0
+        bridge = flowing_bridge(np.stack([start - [0.12, 0], start]), first[0], first)
+        letter[0] = np.vstack([bridge[:-1], first])
+        return 1
+    if start[0] <= x - 0.47 or not -0.86 < start[1] < 0.32:
+        return 0
+    dx, dy = first[0] - start
+    if (
+        0 < dx < 0.52
+        and -0.53 < dy < 0.20
+        and c not in "отадс"
+        and (prev != "т" or dy > -0.32)
+    ):
+        bridge = flowing_bridge(left, first[0], first)
+        paths[-1] = np.vstack([left, bridge[1:-1], letter.pop(0)])
+        return 1
+    # Approach the stem of т below the crossbar.
+    rim = letter[-1] if c == "т" else first
+    dx, dy = (rim - start).T
+    valid = (
+        (dx > 0.006)
+        & (dx < 0.76)
+        & (dy > -0.58)
+        & (dy < 0.26)
+        & (rim[:, 1] < 0.09)
+        & (rim[:, 1] > -0.81)
+    )
+    if not valid.any():
+        return 0
+    candidates = rim[valid]
+    target = candidates[
+        np.argmin(np.linalg.norm(candidates - start + [0, 0.14], axis=1))
+    ]
+    if target[0] >= rim[:, 0].min() + 0.29:
+        return 0
+    tail = flowing_bridge(left, target)
+    paths[-1] = np.vstack([left, tail[1:]])
+    return 1
+
+
+def line(atlas, text, spacing, rng, variation, flow=False, *, georg=False, caps=None):
     paths = []
     prose = []
     joins = 0
@@ -175,23 +298,53 @@ def line(atlas, text, spacing, rng, variation, flow=False, *, georg=False):
         else:
             rhythm = None
             level = 0.78 * level + rng.normal(0, 0.062)
+        controls = atlas[c] if c in atlas else MARKS[c]
+        mode = variation.get(c)
+        if caps is not None and c == "Р":
+            # The alternate bowls have different knot counts from the atlas.
+            # They already carry their own variation.
+            controls, mode = caps.capital(), None
         letter = glyph(
-            atlas[c] if c in atlas else MARKS[c],
+            controls,
             rng,
             tilt,
             pace * width if personal else pace,
             level,
-            variation.get(c),
+            mode,
             variation=0.46 if personal else 1.0,
             jitter=not personal,
+            angular=personal and c in "мМтТлЛ",
         )
         if personal:
             for stroke in letter:
                 y = stroke[:, 1] - level
                 # Vary the body more than tall loops and descenders.
                 stroke[:, 1] += (height - 1) * 1.35 * np.tanh(y / 1.25)
-                if c in "ду":
-                    stroke[:, 1] -= 0.15 * np.logaddexp(0, 7 * y) / 7
+                if c in "дурф":
+                    lift = 0.15 if c in "ду" else 0.13
+                    stroke[:, 1] -= lift * np.logaddexp(0, 7 * y) / 7
+        if personal and c == "м":
+            # Broad diagonal upstrokes and shorter shoulders on lowercase м.
+            for stroke in letter:
+                stroke[:, 1] = level + (stroke[:, 1] - level) * 0.79
+                stroke[:, 0] += 0.14 * (level - stroke[:, 1])
+            if flow and prev and prev in "ие" and len(letter[0]) >= 3:
+                stem = letter[0]
+                letter[0] = stem[np.argmax(stem[: len(stem) // 3, 1]) :]
+        if personal and c in "Тт":
+            stem = letter[-1]
+            if c == "т" and len(letter) == 2:
+                # The short initial flick may point down. Keep the crossbar
+                # shallow and seat the stem on it even for a narrow glyph.
+                bar = letter[0]
+                anchor = np.argmin(np.abs(bar[:, 0] - stem[0, 0]))
+                center = bar[anchor, 1]
+                width = np.ptp(bar[:, 0])
+                scale = min(1.0, 0.39 * width / max(np.ptp(bar[:, 1]), 1e-6))
+                bar[:, 1] = center + scale * (bar[:, 1] - center)
+                stem[0] = bar[anchor]
+            f = np.linspace(0, 1, len(stem))[:, None]
+            stem[:] = 0.22 * stem + 0.78 * ((1 - f) * stem[0] + f * stem[-1])
         pts = np.concatenate(letter)
         gap = rng.uniform(0.06, 0.21) if prev else 0
         if c in MARKS or prev in MARKS:
@@ -208,6 +361,14 @@ def line(atlas, text, spacing, rng, variation, flow=False, *, georg=False):
             and len(paths[-1]) >= 6
             and rng.random() < (0.90 if flow else 0.78)
         )
+        if (
+            personal
+            and prev
+            and prev in "обырьяз"
+            and c in "авгдезиклмнопрстуфхчшыьэя"
+            and flow
+        ):
+            connect = True
         if connect:
             gap = rng.uniform(-0.025, 0.08)
         if flow and prev.islower() and c.islower():
@@ -220,7 +381,9 @@ def line(atlas, text, spacing, rng, variation, flow=False, *, georg=False):
         for p in letter:
             p[:, 0] += offset
         previous = pts
-        if connect:
+        if connect and personal and flow:
+            joins += link_letter(paths, letter, prev, c, x)
+        elif connect:
             start, end = paths[-1][-1], letter[0][0]
             if -0.42 < start[1] < 0.31 and start[0] > x - 0.18:
                 dx, dy = end - start
@@ -290,15 +453,20 @@ def supported(atlas, text):
 
 
 def render(
-    atlas, text, spacing, seed, attempts, variation=None, *, flow=False, georg=False
+    atlas, text, spacing, seed, attempts, variation=None, *, flow=False, georg=False, notebook_caps=False
 ):
     if not supported(atlas, text):
         return None
     rng = np.random.default_rng(seed)
+    caps = None
+    if notebook_caps and "Р" in text:
+        from .symbol_motion import SymbolMotion
+
+        caps = SymbolMotion(seed, True)
     best = None
     for _ in range(attempts):
         paths, joins = line(
-            atlas, text, spacing, rng, variation or {}, flow, georg=georg
+            atlas, text, spacing, rng, variation or {}, flow, georg=georg, caps=caps
         )
         score = evaluate(paths, text)
         if best is None or score < best[0]:

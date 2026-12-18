@@ -110,6 +110,21 @@ def _batch(expressions):
     return rows
 
 
+def _expand_integrals(glyphs):
+    """Keep MathJax's script positions while sampling each integral separately."""
+    for glyph in glyphs:
+        count = {"222C": 2, "222D": 3}.get(glyph["c"])
+        if not count:
+            yield glyph
+            continue
+        x, y, end, bottom = glyph["bbox"]
+        step = (end - x) / count
+        for i in range(count):
+            yield dict(
+                glyph, c="222B", bbox=[x + i * step, y, x + (i + 1) * step, bottom]
+            )
+
+
 def prepare(entries):
     """Map unique TeX expressions to immutable-by-convention source boxes."""
     lines = {}
@@ -129,7 +144,7 @@ def prepare(entries):
         elif any(g["c"] == "5C" for g in glyphs) and r"\backslash" not in tex:
             reason = "неизвестная команда LaTeX"
         else:
-            result[tex] = glyphs
+            result[tex] = list(_expand_integrals(glyphs))
             continue
         issues.append(f"Строка {lines[tex]} · {tex[:88]} · {reason}")
     if issues:

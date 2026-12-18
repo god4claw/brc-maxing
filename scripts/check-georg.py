@@ -10,7 +10,7 @@ import tempfile
 import pypdfium2 as pdfium
 
 
-def check(launcher):
+def check(launcher, style="georg"):
     text = r"""Задача №1
 Проверим решение.
   $\int_0^1\frac{2x}{1+x^2}\,dx=\ln 2$
@@ -32,7 +32,7 @@ def check(launcher):
                 "render",
                 "Проверка.pdf",
                 "--style",
-                "georg",
+                style,
                 "--paper",
                 "grid",
                 "--text",
@@ -46,7 +46,7 @@ def check(launcher):
         )
         result = json.loads(raw)
         expected = dict(
-            style="georg",
+            style=style,
             source_pages=0,
             attempts=6,
             solution=text,
@@ -57,7 +57,7 @@ def check(launcher):
         for name, value in expected.items():
             if result.get(name) != value:
                 raise SystemExit(
-                    f"Проверка georg не пройдена. Поле {name}: {result.get(name)}"
+                    f"Проверка {style} не пройдена. Поле {name}: {result.get(name)}"
                 )
         with (
             pdfium.PdfDocument(result["preview"]) as preview,
@@ -71,8 +71,8 @@ def check(launcher):
                     raise SystemExit(f"Нет текста на листе {i + 1}.")
                 if i < 2 and (pixels != preview[i].render().to_numpy().copy()).any():
                     raise SystemExit("Превью отличается от полного PDF.")
-    print("georg готов. Проверены текст, формулы, превью и полный PDF на трёх листах.")
+    print(f"{style} готов. Проверены текст, формулы, превью и полный PDF на трёх листах.")
 
 
 if __name__ == "__main__":
-    check(Path(sys.argv[1]).absolute())
+    check(Path(sys.argv[1]).absolute(), sys.argv[2] if len(sys.argv) > 2 else "georg")
