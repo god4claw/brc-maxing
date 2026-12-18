@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing, contextmanager
 from datetime import datetime
 import asyncio
 import json
@@ -35,11 +36,13 @@ jobs = {}
 previews = {}
 
 
+@contextmanager
 def db():
-    conn = sqlite3.connect(DATA / "local.sqlite")
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys=ON")
-    return conn
+    # SQLite's transaction context commits or rolls back but leaves the file open.
+    with closing(sqlite3.connect(DATA / "local.sqlite")) as conn, conn:
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys=ON")
+        yield conn
 
 
 with db() as con:

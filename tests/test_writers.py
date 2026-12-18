@@ -1,4 +1,5 @@
 import json
+import sqlite3
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -47,6 +48,21 @@ class WriterTests(unittest.TestCase):
         with main.db() as db:
             for sql in schema:
                 db.execute(sql)
+
+    def test_database_closes_on_success_and_rollback(self):
+        with main.db() as first:
+            first.execute("CREATE TABLE sample (value INTEGER)")
+            first.execute("INSERT INTO sample VALUES (1)")
+        with self.assertRaises(sqlite3.ProgrammingError):
+            first.execute("SELECT 1")
+        with self.assertRaisesRegex(ValueError, "abort"):
+            with main.db() as second:
+                second.execute("INSERT INTO sample VALUES (2)")
+                raise ValueError("abort")
+        with self.assertRaises(sqlite3.ProgrammingError):
+            second.execute("SELECT 1")
+        with main.db() as third:
+            self.assertEqual(third.execute("SELECT SUM(value) FROM sample").fetchone()[0], 1)
 
     def test_tablet_and_reviewed_scan(self):
         rows = [line(i) for i in range(7)]
