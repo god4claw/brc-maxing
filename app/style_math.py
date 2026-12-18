@@ -352,14 +352,29 @@ class GeorgFormula(CheckedLayout, FormulaWriter):
 
         unit = X_HEIGHT / LAYOUT_SCALE
         rows = {"3D": 0, "2192": 1, "21D2": 1, "2B": 2}
+        if hasattr(self.motion, "spacing_rng"):
+            rows.update(
+                {"2212": 2, "3C": 0, "3E": 0, "2265": 0, "2264": 0, "2260": 0, "2F": 2}
+            )
         boxes = [g["bbox"] for g in glyphs]
         for g in glyphs:
-            if g["c"] not in rows:
+            if g["c"] not in rows or (
+                hasattr(self.motion, "spacing_rng")
+                and any(role != "base" for _, _, role in g.get("groups", ()))
+            ):
                 continue
             b = g["bbox"]
-            if b[2] - b[0] < 1.15 * unit:
+            if g["c"] != "2F" and b[2] - b[0] < 1.15 * unit:
                 continue
-            gaps = self.math_spacing[rows[g["c"]]]
+            gaps = (
+                self.math_spacing[rows[g["c"]]]
+                if self.math_spacing
+                else (
+                    (0.47, 0.64, 0.96, 1.30, 1.65)
+                    if rows[g["c"]] != 2
+                    else (0.44, 0.59, 0.79, 1.04, 1.24)
+                )
+            )
             for side in (0, 2):
                 cut = b[side]
                 if any(x0 < cut < x1 for x0, _, x1, _ in boxes):
@@ -379,19 +394,49 @@ class GeorgFormula(CheckedLayout, FormulaWriter):
                 # their centres lie above the equals sign, so its same-line
                 # collision check can miss the right edge of the closing arc.
                 floor = 0.13
-                if self.derivatives:
+                if self.derivatives or hasattr(self.motion, "spacing_rng"):
                     neighbour = max(left) if side == 0 else min(a[0] for a in right)
                     if any(
                         other["c"] in {"28", "29", "5B", "5D"}
                         and other["bbox"][2 - side] == neighbour
                         for other in glyphs
                     ):
-                        floor = 0.58
+                        floor = 0.70 if hasattr(self.motion, "spacing_rng") else 0.58
                 desired = max(floor * unit, target - bearing)
-                shift = float(np.clip(desired - gap, -0.42 * unit, 0.43 * unit))
+                if g["c"] == "2F":
+                    # Slash strokes sit outside the learned collision pass.
+                    desired = max(gap, unit * rng.uniform(0.60, 0.76))
+                limit = 0.76 if g["c"] == "2F" else 0.43
+                shift = float(np.clip(desired - gap, -0.42 * unit, limit * unit))
                 for a in right:
                     a[0] += shift
                     a[2] += shift
+
+        if hasattr(self.motion, "spacing_rng"):
+            self._separate_brackets(glyphs, unit, rng)
+
+    @staticmethod
+    def _separate_brackets(glyphs, unit, rng):
+        # A cut that bisects another glyph (including a fraction bar) is unsafe.
+        for g in glyphs:
+            if g["c"] != "29" or any(
+                role != "base" for _, _, role in g.get("groups", ())
+            ):
+                continue
+            cut = g["bbox"][2]
+            if any(a["bbox"][0] < cut < a["bbox"][2] for a in glyphs):
+                continue
+            right = [a for a in glyphs if a["bbox"][0] >= cut and a is not g]
+            if not right:
+                continue
+            first = min(right, key=lambda a: a["bbox"][0])
+            if first["c"] != "28" or first.get("groups") != g.get("groups"):
+                continue
+            gap = first["bbox"][0] - cut
+            shift = max(0.0, unit * rng.uniform(0.31, 0.51) - gap)
+            for a in right:
+                a["bbox"][0] += shift
+                a["bbox"][2] += shift
 
     def _function_marks(self, glyphs, rng):
         """Group upright identifiers only, within the original MathJax boxes."""
@@ -526,11 +571,18 @@ class GeorgFormula(CheckedLayout, FormulaWriter):
                     marks.append([[float(u), float(v), 0.5] for u, v in points])
             elif (
                 c == "BAR"
-                and self.math_rules
+                and (self.math_rules or hasattr(self.motion, "rule"))
                 and g.get("node") not in ("msqrt", "mroot")
             ):
                 x, y, r, b = np.array(g["bbox"]) * LAYOUT_SCALE
-                rule = np.asarray(self._next_form(c, self.math_rules, rng))
+                rule = (
+                    np.asarray(self._next_form(c, self.math_rules, rng))
+                    if self.math_rules
+                    else None
+                )
+                if hasattr(self.motion, "rule"):
+                    marks.append(self.motion.rule(x, r, (y + b) / 2, X_HEIGHT, rule))
+                    continue
                 # Bound the whole curve, preserving its smoothness at the limit.
                 amplitude = min(r - x, 0.075 * X_HEIGHT / max(abs(rule).max(), 1e-6))
                 marks.append(
@@ -616,12 +668,87 @@ class GeorgFormula(CheckedLayout, FormulaWriter):
                 result[i] = sample
         return result
 
+    def _differential_spaces(self, glyphs):
+        from scrawler.formula import LAYOUT_SCALE, X_HEIGHT
+
+        for left, right in zip(glyphs, glyphs[1:]):
+            if left["c"] not in {"64", "1D451"} or right["c"] not in {
+                "78",
+                "79",
+                "1D465",
+                "1D466",
+            }:
+                continue
+            cut = left["bbox"][2]
+            if right["bbox"][0] < cut or left.get("groups") != right.get("groups"):
+                continue
+            # Never split a fraction, radical or overlay.
+            if any(g["bbox"][0] < cut < g["bbox"][2] for g in glyphs):
+                continue
+            room = (0.69 if self.motion.georg else 0.34) * X_HEIGHT / LAYOUT_SCALE
+            dx = max(0, cut + room - right["bbox"][0])
+            for g in glyphs:
+                if g["bbox"][0] >= cut:
+                    g["bbox"][0] += dx
+                    g["bbox"][2] += dx
+
+    def _gesture_marks(self, glyphs):
+        from scrawler.formula import LAYOUT_SCALE, X_HEIGHT
+
+        keep, marks = [], []
+        i = 0
+        while i < len(glyphs):
+            g = glyphs[i]
+            i += 1
+            if g["c"] == "221A" and i < len(glyphs):
+                bar = glyphs[i]
+                if bar["c"] == "BAR" and bar.get("node") in ("mroot", "msqrt"):
+                    # A second bar above can be an enclosing root or a
+                    # fraction rule. Reserve a gap even if both bars bend.
+                    left, top, right, _ = bar["bbox"]
+                    clearance = min(
+                        (
+                            (top - b) * LAYOUT_SCALE
+                            for other in glyphs
+                            if other["c"] == "BAR"
+                            for x, _, r, b in [other["bbox"]]
+                            if x < right and r > left and b < top
+                        ),
+                        default=float("inf"),
+                    )
+                    marks.append(
+                        self.motion.root(
+                            np.asarray(g["bbox"]) * LAYOUT_SCALE,
+                            bar["bbox"][2] * LAYOUT_SCALE,
+                            X_HEIGHT,
+                            bar["node"] == "mroot",
+                            rise_limit=clearance - 0.38 * X_HEIGHT,
+                        )
+                    )
+                    i += 1
+                    continue
+            c = class_of(g["c"]) if g["c"] not in ("BAR", "TEXT") else None
+            if c in DOTS and c != ":":
+                marks.extend(
+                    self.motion.dots(
+                        np.asarray(g["bbox"]) * LAYOUT_SCALE,
+                        X_HEIGHT,
+                        1 if c in ("⋅", "·", ".") else 3,
+                        c == ".",
+                    )
+                )
+            else:
+                keep.append(g)
+        return keep, marks
+
     def _own_marks(self, glyphs, rng):
         # NFKC maps blackboard bold to ASCII. Preserve the double stroke
         # on number sets where a plain Z can be mistaken for the digit 2.
         from scrawler.formula import LAYOUT_SCALE
 
-        if self.math_spacing:
+        if hasattr(self.motion, "spacing_rng"):
+            self._operator_spaces(glyphs, self.motion.spacing_rng)
+        elif self.math_spacing:
             self._operator_spaces(glyphs, rng)
         if self.derivatives:
             self._prime_clearance(glyphs)
@@ -629,6 +756,9 @@ class GeorgFormula(CheckedLayout, FormulaWriter):
             glyphs, functions = self._function_marks(glyphs, rng)
         else:
             functions = []
+        if hasattr(self.motion, "root"):
+            glyphs, gestures = self._gesture_marks(glyphs)
+            functions.extend(gestures)
         distinct = {
             "2124": [[(0, 0), (1, 0), (0, 1), (1, 1)], [(0.82, 0), (-0.18, 1)]],
             "211D": [
@@ -648,6 +778,15 @@ class GeorgFormula(CheckedLayout, FormulaWriter):
         }
         remaining, marks = [], []
         for g in glyphs:
+            if hasattr(self.motion, "division") and g["c"] in {"F7", "2F", "3A"}:
+                from scrawler.formula import X_HEIGHT
+
+                marks.extend(
+                    self.motion.division(
+                        g["c"], np.asarray(g["bbox"]) * LAYOUT_SCALE, X_HEIGHT
+                    )
+                )
+                continue
             if g["c"] not in distinct:
                 remaining.append(g)
                 continue
@@ -724,7 +863,7 @@ class GeorgFormula(CheckedLayout, FormulaWriter):
         marks = []
         if self.derivatives:
             glyphs, marks = self._prime_marks(glyphs, rng)
-        if self.math_variants or self.math_rules:
+        if self.math_variants or self.math_rules or hasattr(self.motion, "rule"):
             glyphs, extra = self._pen_marks(glyphs, rng)
             marks.extend(extra)
         # A previous collision correction can move a digit past the next
@@ -745,6 +884,10 @@ class GeorgFormula(CheckedLayout, FormulaWriter):
         finally:
             self._integer = False
             self._loop_l = False
+
+    def _script_factor(self, g):
+        factor = super()._script_factor(g)
+        return factor * g.get("digit_boost", 1.0) if factor < 1 else factor
 
     def _push_right(self, strokes, placed):
         if not self._integer or not placed or not strokes:

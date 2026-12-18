@@ -9,7 +9,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 import httpx
-from corpus import rows
+
 
 URL = "https://huggingface.co/datasets/AntiplagiatCompany/HWR200/resolve/main/"
 
@@ -76,6 +76,7 @@ def scan(url, entry):
     mask[:, :80] = mask[:, -80:] = 0
     for shape in [(1, 125), (200, 1)]:
         mask -= cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones(shape, np.uint8))
+    from corpus import rows
     return list(rows(mask))
 
 
@@ -86,13 +87,13 @@ def process(job):
         return
     entries.sort(key=lambda t: (not t[0].lower().endswith("/2.jpg"), t[0]))
     parts = {}
-    for n, e in enumerate(entries[:5]):
+    for n, e in enumerate(entries[: args.pages]):
         try:
             for j, part in enumerate(scan(url, e)):
                 parts[f"p{n}_{j}"] = cv2.imencode(".png", 255 - 255 * part)[1]
         except Exception as exc:
             print(i, type(exc).__name__, str(exc)[:65], flush=True)
-        if len(parts) >= 52 and n >= 1:
+        if len(parts) >= 52 and n >= args.min_pages-1:
             break
     print(i, len(parts), flush=True)
     if parts:
@@ -104,7 +105,12 @@ if __name__ == "__main__":
     p.add_argument("out", type=Path)
     p.add_argument("--groups", type=int, default=3)
     p.add_argument("--start", type=int, default=0)
+    p.add_argument("--pages", type=int, default=5)
+    p.add_argument("--min-pages", type=int, default=2)
     args = p.parse_args()
+    if not 1 <= args.min_pages <= args.pages:
+        p.error("Expected 1 <= min-pages <= pages")
+    cv2.setNumThreads(1)
     args.out.mkdir(exist_ok=True, parents=True)
     files = httpx.get(
         "https://huggingface.co/api/datasets/AntiplagiatCompany/HWR200/tree/main",

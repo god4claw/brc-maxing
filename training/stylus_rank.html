@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="ru">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Отрывы пера · DeepWriting</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      color: #163431;
+      background: #f6f5ee;
+      font:
+        16px/1.5 system-ui,
+        sans-serif;
+      font-variant-numeric: tabular-nums;
+    }
+    main {
+      max-width: 1220px;
+      margin: auto;
+      padding: 34px 26px;
+    }
+    header,
+    .bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    header {
+      color: #17665b;
+      font-size: 12px;
+      font-weight: 750;
+      letter-spacing: 1.6px;
+    }
+    h1 {
+      font-size: clamp(34px, 4.6vw, 57px);
+      line-height: 1.07;
+      letter-spacing: -0.05em;
+      margin: 28px 0 16px;
+    }
+    p {
+      color: #4a625e;
+      max-width: 910px;
+      margin: 12px 0 18px;
+    }
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin: 22px 0;
+    }
+    .card {
+      padding: 16px 21px;
+      background: white;
+      border-radius: 12px;
+      border: 1px solid #dfe4dc;
+      font-size: 14px;
+    }
+    .card b {
+      display: block;
+      font-size: 29px;
+      letter-spacing: -1px;
+    }
+    .card:first-child {
+      color: white;
+      background: #155a53;
+    }
+    .bar {
+      margin: 18px 0 12px;
+      justify-content: start;
+    }
+    button,
+    select {
+      border-radius: 8px;
+      padding: 8px 11px;
+      background: white;
+      border: 1px solid #aac3bb;
+      color: inherit;
+      font: inherit;
+      max-width: 100%;
+      cursor: pointer;
+    }
+    button:disabled {
+      opacity: 0.45;
+    }
+    #total {
+      margin-left: auto;
+    }
+    .paper {
+      border: 1px solid #dfe4dc;
+      border-radius: 12px;
+      background: white;
+      overflow: hidden;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1.05fr repeat(3, 2fr);
+      column-gap: 22px;
+      align-items: center;
+      padding: 8px 13px;
+      border-top: 1px solid #ebeee8;
+    }
+    .head {
+      background: #e2ebe5;
+      font-size: 14px;
+      font-weight: 650;
+      text-align: center;
+      padding: 11px 13px;
+    }
+    .cell {
+      text-align: center;
+    }
+    .cell img {
+      display: block;
+      width: 100%;
+      max-width: 336px;
+      margin: auto;
+    }
+    .cell span {
+      display: inline-block;
+      font-size: 12px;
+      background: #eff4ed;
+      border-radius: 8px;
+      padding: 1px 9px;
+      color: #425b56;
+    }
+    .desc {
+      padding-left: 6px;
+      overflow-wrap: anywhere;
+    }
+    .desc strong {
+      display: block;
+      font-size: 19px;
+    }
+    .desc small {
+      display: block;
+      color: #56726e;
+    }
+    .desc em {
+      font-size: 13px;
+      font-style: normal;
+      color: #17665b;
+    }
+    .desc .bad {
+      color: #aa4832;
+    }
+    footer {
+      font-size: 13px;
+      color: #54706a;
+      margin-top: 24px;
+    }
+    details {
+      margin: 14px 0;
+    }
+    summary {
+      cursor: pointer;
+      font-weight: 600;
+    }
+    a {
+      color: inherit;
+    }
+    @media (max-width: 720px) {
+      main {
+        padding: 18px 10px;
+      }
+      .cards {
+        grid-template-columns: 1fr;
+      }
+      .card {
+        padding: 9px 14px;
+      }
+      .card b {
+        font-size: 24px;
+      }
+      .grid {
+        grid-template-columns: repeat(3, 1fr);
+        column-gap: 4px;
+        padding: 9px 0;
+      }
+      .desc {
+        grid-column: 1/-1;
+        display: flex;
+        align-items: baseline;
+        gap: 7px;
+        flex-wrap: wrap;
+      }
+      .head > div:first-child {
+        display: none;
+      }
+      .head,
+      .desc small {
+        font-size: 12px;
+      }
+      .cell span {
+        font-size: 10px;
+      }
+      .desc strong {
+        font-size: 16px;
+      }
+      #total {
+        margin: 0;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <span>DEEPWRITING　 /　 IPAD PRO</span><span id="top"></span>
+    </header>
+    <h1>Где автор отрывает перо</h1>
+    <p>
+      Слева — запись с планшета. В центре и справа — прежний и новый выбор из
+      одних и тех же вариантов. Число под словом показывает, сколько раз перо
+      оторвалось от поверхности до конца слова. Сравни и места разрывов, и форму
+      букв.
+    </p>
+    <div id="cards" class="cards"></div>
+    <p id="ocr-note" hidden></p>
+    <details>
+      <summary>Как оценивали результат</summary>
+      <p id="method"></p>
+      <p>
+        Слова взяты из отдельного документа каждого автора. Для всех столбцов
+        сохраняются пропорции слова и используется одинаковая толщина линии.
+        Встроенное распознавание сравнивает символы строго, включая регистр и
+        знаки. Визуальную проверку провёл ИИ по картинкам со скрытыми подписями.
+        В ней участвовали все расхождения и случайные 19 совпадений. При чтении
+        можно догадаться о слове по контексту букв. Число отрывов учитывает
+        точки над буквами и перекладины. Даже полное совпадение по количеству не
+        гарантирует сходства.
+      </p>
+    </details>
+    <div class="bar">
+      <select id="filter" aria-label="Примеры">
+        <option value="change">Выбор изменился</option>
+        <option value="all">Все слова</option>
+        <option value="good">Ближе по числу отрывов</option>
+        <option value="bad">Дальше по числу отрывов</option>
+        <option value="fail">Расхождение с OCR</option>
+        <option value="edge">Только $ по краям</option>
+        <option value="review">Проверить буквы</option>
+        <option value="blind">OCR разошёлся, визуально совпало</option>
+        <option value="both">Обе проверки разошлись с заданием</option></select
+      ><select id="author" aria-label="Автор">
+        <option value="">Все авторы</option></select
+      ><span id="total"></span><button id="prev">←</button
+      ><button id="next">→</button>
+    </div>
+    <div class="paper">
+      <div class="grid head">
+        <div>Автор и слово</div>
+        <div>Планшет</div>
+        <div>Было</div>
+        <div>Стало</div>
+      </div>
+      <div id="rows"></div>
+    </div>
+    <footer>
+      Локальный отчёт для некоммерческого исследования. Не распространять.
+      <a href="https://ait.ethz.ch/deepwriting">DeepWriting</a> · E. Aksan, F.
+      Pece, O. Hilliges, ETH Zürich.
+    </footer>
+  </main>
+  <script>
+    const data = __PAYLOAD__,
+      $ = (id) => document.getElementById(id),
+      audit = data.audit.fresh,
+      a = audit.baseline.mean,
+      b = audit.rank.mean,
+      fmt = (n, d = 2) => n.toFixed(d).replace(".", ","),
+      pct = (n) => fmt(n * 100, 1) + "%",
+      num = (i) => String(i).padStart(3, "0");
+    $("top").textContent =
+      audit.writers + " АВТОРОВ　·　" + audit.words + " НОВЫХ СЛОВ";
+    $("cards").innerHTML = [
+      [fmt(a[0]) + " → " + fmt(b[0]), "Средняя ошибка числа отрывов ↓"],
+      [fmt(a[9], 4) + " → " + fmt(b[9], 4), "Ошибка контура и поворотов ↓"],
+      [pct(a[4]) + " → " + pct(b[4]), "Точное совпадение с OCR ↑"],
+    ]
+      .map(([v, t]) => '<div class="card"><b>' + v + "</b>" + t + "</div>")
+      .join("");
+    $("method").textContent =
+      "Алгоритм выбрал другой вариант в " +
+      audit.rank.changed +
+      " случаях из " +
+      audit.words +
+      ". Ошибка числа отрывов сократилась у " +
+      audit.rank.better +
+      " авторов, выросла у " +
+      audit.rank.worse +
+      ". На карточках показаны средние по авторам для всех новых слов. Фильтры меняют только примеры.";
+    for (const id of new Set(data.rows.map((r) => r.author)))
+      $("author").add(new Option("Автор " + num(id), id));
+    const safe = (s) =>
+      String(s)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;");
+    const note = $("ocr-note");
+    if (data.rows[0].ocr) {
+      note.hidden = false;
+      const miss = data.rows.filter((r) => !r.read);
+      const n = miss.filter((r) => r.ocr.kind === "edge").length;
+      note.textContent =
+        "Распознаватель разошёлся с заданием в " +
+        miss.length +
+        " случаях из " +
+        data.rows.length +
+        ". В " +
+        n +
+        " случаях различие только в знаке $ по краям. Такие слова можно посмотреть отдельно. Подписи показывают, что прочитал распознаватель.";
+    }
+    for (const option of $("filter").options) {
+      if (["edge", "review"].includes(option.value))
+        option.hidden = note.hidden;
+      if (["blind", "both"].includes(option.value))
+        option.hidden = !data.rows.some((r) => r.ocr?.guess);
+    }
+    function reading(r) {
+      if (!r.ocr) return !r.read ? "<small>Расхождение с OCR</small>" : "";
+      const t = r.ocr;
+      return (
+        "<small>OCR · " +
+        safe(t.gen || "∅") +
+        "</small>" +
+        (t.guess ? "<small>По виду · " + safe(t.guess) + "</small>" : "")
+      );
+    }
+    let start = 0;
+    function render() {
+      const filtered = data.rows.filter(
+        (r) =>
+          ($("author").value === "" || r.author === +$("author").value) &&
+          {
+            all: true,
+            change: r.change,
+            good: r.delta < 0,
+            bad: r.delta > 0,
+            fail: !r.read,
+            edge: r.ocr?.kind === "edge",
+            review: r.ocr?.kind === "review",
+            blind: !r.read && r.ocr?.guess === r.word,
+            both: !r.read && !!r.ocr?.guess && r.ocr.guess !== r.word,
+          }[$("filter").value],
+      );
+      $("total").textContent = filtered.length
+        ? start +
+          1 +
+          "–" +
+          Math.min(filtered.length, start + 10) +
+          " из " +
+          filtered.length
+        : "Нет примеров";
+      $("prev").disabled = !start;
+      $("next").disabled = start + 10 >= filtered.length;
+      $("rows").innerHTML = filtered
+        .slice(start, start + 10)
+        .map(
+          (r) =>
+            '<div class="grid"><div class="desc"><small>№ ' +
+            num(r.author) +
+            "</small><strong>" +
+            r.word +
+            '</strong><em class="' +
+            (r.delta > 0 ? "bad" : "") +
+            '">' +
+            (r.delta > 0
+              ? "Дальше"
+              : r.delta < 0
+                ? "Ближе"
+                : r.change
+                  ? "Столько же отрывов"
+                  : "Без замены") +
+            "</em>" +
+            reading(r) +
+            "</div>" +
+            r.images
+              .map(
+                (image, i) =>
+                  '<div class="cell"><img alt="' +
+                  r.word +
+                  '" src="data:image/png;base64,' +
+                  image +
+                  '"><span>' +
+                  r.counts[i] +
+                  "</span></div>",
+              )
+              .join("") +
+            "</div>",
+        )
+        .join("");
+    }
+    $("author").onchange = $("filter").onchange = () => {
+      start = 0;
+      render();
+    };
+    $("prev").onclick = () => {
+      start -= 10;
+      render();
+    };
+    $("next").onclick = () => {
+      start += 10;
+      render();
+    };
+    render();
+  </script>
+</html>

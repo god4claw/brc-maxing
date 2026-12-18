@@ -1,0 +1,636 @@
+<!doctype html>
+<html lang="ru">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>Сколько слов нужно для настройки почерка</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      background: #f5f4ed;
+      color: #153332;
+      margin: 0;
+      font:
+        16px/1.5 system-ui,
+        sans-serif;
+      font-variant-numeric: tabular-nums;
+    }
+    main {
+      max-width: 1180px;
+      margin: auto;
+      padding: 40px 24px;
+    }
+    header,
+    .bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    header {
+      font-weight: 750;
+      letter-spacing: 1.6px;
+      font-size: 12px;
+      color: #186d61;
+    }
+    h1 {
+      font-size: clamp(34px, 4vw, 55px);
+      line-height: 1.05;
+      letter-spacing: -0.045em;
+      margin: 28px 0 15px;
+    }
+    p {
+      max-width: 880px;
+      color: #476361;
+      margin: 10px 0 16px;
+    }
+    h2 {
+      font-size: 24px;
+      letter-spacing: -0.025em;
+      margin: 30px 0 12px;
+    }
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin: 26px 0;
+    }
+    .card,
+    .scroll,
+    details {
+      background: white;
+      border: 1px solid #d6dfd8;
+      border-radius: 14px;
+      overflow: auto;
+    }
+    .card {
+      padding: 18px 22px;
+    }
+    .card:first-child {
+      background: #135c53;
+      color: white;
+    }
+    .card b {
+      display: block;
+      font-size: 32px;
+      letter-spacing: -0.03em;
+    }
+    .card span,
+    small {
+      font-size: 14px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      white-space: nowrap;
+    }
+    th,
+    td {
+      text-align: right;
+      padding: 10px 15px;
+      font-size: 15px;
+    }
+    th {
+      font-size: 13px;
+      font-weight: 600;
+      background: #e6ece6;
+    }
+    td {
+      border-top: 1px solid #e8eee8;
+    }
+    td:first-child,
+    th:first-child {
+      text-align: left;
+    }
+    tr.pass {
+      background: #e4f6ed;
+    }
+    tr.pass td:last-child {
+      color: #08604f;
+      font-weight: 700;
+    }
+    tbody tr:hover {
+      background: #fff1d2;
+    }
+    select,
+    input {
+      font: inherit;
+      color: inherit;
+      background: white;
+      border: 1px solid #98ada6;
+      padding: 8px 10px;
+      border-radius: 9px;
+      max-width: 100%;
+    }
+    input {
+      width: 146px;
+    }
+    details {
+      margin-top: 7px;
+    }
+    summary {
+      cursor: pointer;
+      display: grid;
+      grid-template-columns: 1fr 1.4fr 1.6fr 1.5fr 1.4fr;
+      padding: 12px 15px;
+      align-items: center;
+      gap: 8px;
+    }
+    summary b {
+      color: #13665b;
+    }
+    summary b:before {
+      content: "＋  ";
+    }
+    details[open] b:before {
+      content: "−  ";
+    }
+    summary:hover {
+      background: #f1faf6;
+    }
+    details p {
+      padding: 0 15px;
+    }
+    #cohort {
+      color: #1b625b;
+      font-weight: 650;
+    }
+    a {
+      color: inherit;
+    }
+    .note {
+      font-size: 14px;
+    }
+    section {
+      margin: 20px 0;
+    }
+    .plot {
+      display: inline-block;
+      width: 68px;
+      height: 7px;
+      margin-right: 8px;
+      background: #dde6de;
+      border-radius: 6px;
+      vertical-align: middle;
+    }
+    .plot i {
+      background: #248477;
+      height: 100%;
+      display: block;
+      border-radius: 6px;
+    }
+    @media (max-width: 750px) {
+      main {
+        padding: 22px 13px;
+      }
+      .cards {
+        grid-template-columns: 1fr;
+      }
+      .card {
+        padding: 10px 14px;
+      }
+      .card b {
+        font-size: 25px;
+      }
+      summary {
+        grid-template-columns: 1fr 1fr;
+        font-size: 14px;
+      }
+      th,
+      td {
+        padding: 8px;
+      }
+      h2 {
+        font-size: 21px;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <span>DEEPWRITING　 /　 IPAD PRO</span
+      ><span>94 АВТОРА　 ·　 726 ДОКУМЕНТОВ</span>
+    </header>
+    <h1>Сколько слов нужно для настройки?</h1>
+    <p>
+      Для каждого автора оставили четыре новых слова. Сравнили одну и ту же
+      запись с генерацией по разным объёмам примеров. Меньшая ошибка означает
+      более близкую форму и направления штрихов. Она не доказывает, что человек
+      узнает свой почерк.
+    </p>
+    <div class="bar">
+      <label
+        >Вариант　<select id="method">
+          <option value="personal">Пропорции по буквам и автору</option>
+          <option value="base">Базовый профиль</option>
+          <option value="g18">Предыдущая поправка</option>
+          <option value="population">Поправка только по буквам</option>
+        </select></label
+      ><span id="cohort"></span>
+    </div>
+    <div class="cards" id="cards"></div>
+    <p>
+      <strong>Для первого профиля попробуй 64 разных слова.</strong> С новой
+      поправкой на этом объёме ошибка формы уже близка к результату на всех
+      словах. По распознаванию данных пока мало, чтобы подтвердить общий порог.
+      Ниже можно проверить оба критерия и посмотреть конкретного автора.
+    </p>
+    <section id="extra" hidden>
+      <h2>До 1 000 примеров с повторами</h2>
+      <p id="scaleNote"></p>
+      <div class="scroll" id="large"></div>
+      <p class="note">
+        Отдельный замер нагрузки. Время подготовки на CPU без кэша измерено у
+        пяти авторов. Кэш работает только при точном повторе той же записи и
+        подписи. Медиана с кэшем измерена у 94 авторов. Оба замера включают
+        сборку профиля с нуля. Параллельные процессы влияют на время.
+      </p>
+      <h2>До 256 разных слов в BRUSH</h2>
+      <p id="brushNote"></p>
+      <div class="scroll" id="pilot"></div>
+      <p class="note">
+        Время для восьми авторов накоплено по шагам с сохранением вычисленных
+        признаков. Последний столбец — отдельная проверка абсолютной ошибки
+        логарифма пропорций на 12 словах каждого из 170 авторов. Здесь
+        использован только расчёт пропорций. Эта колонка не меняется при выборе
+        варианта генератора.
+      </p>
+      <p class="note">
+        <a href="https://github.com/brownvc/decoupled-style-descriptors"
+          >BRUSH</a
+        >
+        · A. Kotani, S. Tellex, J. Tompkin, Generating Handwriting via Decoupled
+        Style Descriptors, ECCV 2020. Только для некоммерческого исследования.
+      </p>
+    </section>
+    <h2>Одна и та же группа из 48 авторов</h2>
+    <p>
+      От 4 до 64 разных слов. Последняя строка показывает отдельное обучение
+      LoRA на 16 словах. Время подготовки на Apple M1 Pro и время генерации на
+      RTX 4080 SUPER измерены отдельно.
+    </p>
+    <div class="scroll" id="fixed"></div>
+    <p class="note">
+      Распознавание — доля точных совпадений по встроенной модели. Время —
+      медиана и 90-й процентиль по всем доступным авторам для каждого объёма.
+      Подготовка включает создание профиля или обучение LoRA, без загрузки
+      модели, разбора архива и дополнительной поправки. Время генерации указано
+      для одного слова.
+    </p>
+    <h2>Как меняется результат относительно всех примеров</h2>
+    <p>
+      Каждому объёму соответствует своя группа контрольных авторов с бо́льшим
+      запасом примеров. В скобках — 95% интервалы по авторам. Для зачёта верхняя
+      граница роста ошибки должна быть не выше 5%, нижняя граница изменения
+      распознавания — не ниже −3 п. п.
+    </p>
+    <div class="scroll" id="pairs"></div>
+    <p id="lora"></p>
+    <h2>Различает ли модель авторов?</h2>
+    <p>
+      Когда два автора написали одинаковое контрольное слово, сравнили две
+      генерации с их записями напрямую и после обмена местами. Успех — исходные
+      пары ближе. Ничья даёт половину балла. У случайного выбора ориентир 50%.
+    </p>
+    <div id="swap" class="scroll"></div>
+    <p class="note">
+      Здесь у каждого слова одинаковый вес. Пары зависимы, результаты
+      ориентировочные. Для предыдущей поправки и поправки только по буквам этот
+      тест не проводился.
+    </p>
+    <h2>Результаты каждого автора</h2>
+    <p>
+      Раскрой строку для сравнения всех вариантов. Ранний порог — первый объём,
+      после которого на всех бо́льших объёмах ошибка остаётся в пределах +5% и
+      распознаётся не меньше слов, чем на полном профиле. Это наблюдение по
+      четырём словам. Прочерк означает, что ранний порог не найден.
+    </p>
+    <div class="bar">
+      <input
+        id="find"
+        aria-label="Номер автора"
+        placeholder="№ автора"
+      /><select id="group" aria-label="Группа">
+        <option value="">Все авторы</option>
+        <option value="test">Контроль</option>
+        <option value="dev">Подбор</option>
+        <option value="single">Один документ</option></select
+      ><select id="sort" aria-label="Сортировка">
+        <option value="group">По номеру</option>
+        <option value="usable">Больше примеров</option>
+        <option value="min">Раньше порог</option></select
+      ><span id="total"></span>
+    </div>
+    <section id="writers"></section>
+    <p class="note">
+      В DeepWriting включены строчные английские слова от 3 до 10 букв. В BRUSH
+      — слова из 2–16 латинских букв. У автора 027 нет второго документа. Для
+      остальных проверочный документ отделён целиком. В исследовании
+      использованы
+      <a href="https://ait.ethz.ch/deepwriting">записи ETH Zürich</a>. Исходные
+      траектории в этот отчёт не включены.
+    </p>
+  </main>
+  <script>
+    const data = __DATA__,
+      $ = (id) => document.getElementById(id),
+      curves = data.curves,
+      writers = Object.values(data.writers),
+      sizes = ["4", "8", "16", "32", "64", "96"],
+      fixed = [...sizes.slice(0, 5), "all", "lora"];
+    const fmt = (x, n = 3) => x.toFixed(n).replace(".", ","),
+      pct = (x) => fmt(100 * x, 1) + "%",
+      diff = (x) => (x > 0 ? "+" : "") + fmt(x * 100, 1),
+      pair = (a) => a.map((v) => fmt(v, 2)).join(" / "),
+      label = (k) => (k === "lora" ? "16 + LoRA" : k === "all" ? "Все" : k);
+    function table(head, rows) {
+      return (
+        "<table><thead><tr>" +
+        head.map((x) => "<th>" + x + "</th>").join("") +
+        "</tr></thead><tbody>" +
+        rows
+          .map(
+            (r) =>
+              '<tr class="' +
+              (r.at(-1) === "Да" ? "pass" : "") +
+              '">' +
+              r.map((x) => "<td>" + x + "</td>").join("") +
+              "</tr>",
+          )
+          .join("") +
+        "</tbody></table>"
+      );
+    }
+    function extra(m) {
+      if (!data.large) return;
+      $("extra").hidden = false;
+      const first = data.large["128"];
+      $("scaleNote").textContent =
+        "Число авторов с 128 разными словами — " +
+        first.unique +
+        " из 94. У " +
+        first.captures +
+        " есть 128 отдельных записей, если учитывать повторное написание одного слова. Максимум — " +
+        data.large["1000"].max_real +
+        " отдельных записей. Дальше одни и те же движения подаются повторно. Ошибка и распознавание в таблице измерены на 62 контрольных авторах и показывают эффект повторов.";
+      if (first.real)
+        $("scaleNote").textContent +=
+          " Отдельно у " +
+          first.real_test +
+          " контрольных авторов с 128 самостоятельными записями изменение ошибки относительно всех разных слов составило " +
+          diff(first.real[m].diff.estimate[0]) +
+          "%.";
+      $("large").innerHTML = table(
+        [
+          "Примеров",
+          "Авторов без копий",
+          "Без кэша, с",
+          "С кэшем, с",
+          "Ошибка ↓",
+          "Точно ↑",
+        ],
+        Object.entries(data.large).map(([k, a]) => [
+          k,
+          a.captures,
+          fmt(a.cold, 2),
+          fmt(a.cached, 2),
+          fmt(a.test[m].mean[0], 4),
+          pct(a.test[m].mean[4]),
+        ]),
+      );
+      $("brushNote").textContent =
+        "Здесь другие авторы. Восемь участников BRUSH с набором от " +
+        Math.min(...data.pilot_sizes) +
+        " до " +
+        Math.max(...data.pilot_sizes) +
+        " разных слов. Для каждого сгенерированы четыре новых слова. Это небольшая дополнительная проверка.";
+      $("pilot").innerHTML = table(
+        [
+          "Разных слов",
+          "Ошибка ↓",
+          "Повороты ↓",
+          "Точно ↑",
+          "Профиль, с",
+          "Пропорции · 170 авторов ↓",
+        ],
+        Object.entries(data.pilot).map(([k, a]) => {
+          const b = a.test[m].mean;
+          return [
+            k === "full" ? "Все" : k,
+            fmt(b[0], 4),
+            fmt(b[2], 4),
+            pct(b[4]),
+            fmt(a.cpu, 2),
+            fmt(
+              k === "full"
+                ? data.brush.curve["256"][2]
+                : data.brush.curve[k][1],
+              4,
+            ),
+          ];
+        }),
+      );
+    }
+    function loadTable(w, m) {
+      if (!w.stress) return "";
+      return (
+        "<p>Нагрузка с повторами</p>" +
+        table(
+          [
+            "Примеров",
+            "Разных слов",
+            "Записей",
+            "Копий",
+            "Ошибка",
+            "Точно",
+            "С кэшем, с",
+          ],
+          Object.entries(w.stress).map(([k, a]) => [
+            k,
+            a.words,
+            a.real,
+            +k - a.real,
+            fmt(a[m][0], 4),
+            a[m][4] * 4 + "/4",
+            fmt(a.cpu, 2),
+          ]),
+        )
+      );
+    }
+    function render() {
+      const m = $("method").value,
+        match = sizes.filter((k) => curves[k][m].vs_all.passes),
+        early = writers.filter(
+          (x) => x.group >= 32 && x.min[m] !== null,
+        ).length;
+      extra(m);
+      $("cohort").textContent = "32 для подбора · 62 для проверки";
+      $("cards").innerHTML = [
+        [match.join(", ") || "Нет", "Прошли оба критерия из объёмов 4–96"],
+        [early + " из 62", "Авторов с ранним порогом"],
+        [pct(curves.all[m].test[4]), "Точное распознавание на полном профиле"],
+      ]
+        .map(
+          ([v, t]) =>
+            '<div class="card"><b>' + v + "</b><span>" + t + "</span></div>",
+        )
+        .join("");
+      $("fixed").innerHTML = table(
+        [
+          "Слов",
+          "Ошибка ↓",
+          "Контур ↓",
+          "Повороты ↓",
+          "Точно ↑",
+          "Профиль, с",
+          "Слово, мс",
+        ],
+        fixed.map((k) => {
+          const c = curves[k],
+            v = c[m].mean;
+          return [
+            label(k),
+            fmt(v[0], 4),
+            fmt(v[1], 4),
+            fmt(v[2], 4),
+            pct(v[4]),
+            pair(c.timing.cpu),
+            Math.round(c.timing.gpu[0] * 1000) +
+              " / " +
+              Math.round(c.timing.gpu[1] * 1000),
+          ];
+        }),
+      );
+      $("pairs").innerHTML = table(
+        [
+          "Слов",
+          "Авторов",
+          "Изменение ошибки, %",
+          "Распознавание, п. п.",
+          "Оба критерия",
+        ],
+        sizes.map((k) => {
+          let v = curves[k][m].vs_all,
+            d = (i) =>
+              diff(v.estimate[i]) +
+              " (" +
+              diff(v.low[i]) +
+              " … " +
+              diff(v.high[i]) +
+              ")";
+          return [k, v.count, d(0), d(4), v.passes ? "Да" : "Нет"];
+        }),
+      );
+      let l = curves.lora[m].vs_prompt;
+      $("lora").textContent =
+        "При равном объёме в 16 слов LoRA меняет ошибку на " +
+        diff(l.estimate[0]) +
+        "% (" +
+        diff(l.low[0]) +
+        " … " +
+        diff(l.high[0]) +
+        "%), распознавание на " +
+        diff(l.estimate[4]) +
+        " п. п. Проверено на " +
+        l.count +
+        " авторах.";
+      $("swap").innerHTML = table(
+        [
+          "Слов",
+          "Разных общих слов",
+          "Пар",
+          "Базовый профиль",
+          "По буквам и автору",
+        ],
+        fixed.map((k) => {
+          const a = data.swaps[k];
+          return [
+            label(k),
+            a.base.words,
+            a.base.pairs,
+            pct(a.base.macro),
+            pct(a.personal.macro),
+          ];
+        }),
+      );
+      people();
+    }
+    function people() {
+      const m = $("method").value,
+        sort = $("sort").value;
+      const number = (w) => String(w.group).padStart(3, "0"),
+        type = (w) =>
+          w.hold === null ? "single" : w.group < 32 ? "dev" : "test",
+        names = { single: "Один документ", dev: "Подбор", test: "Контроль" };
+      const list = writers
+        .filter(
+          (w) =>
+            number(w).includes($("find").value.trim()) &&
+            (!$("group").value || type(w) === $("group").value),
+        )
+        .sort((a, b) =>
+          sort === "min"
+            ? (a.min[m] ?? 999) - (b.min[m] ?? 999)
+            : sort === "usable"
+              ? b.usable - a.usable
+              : a.group - b.group,
+        );
+      $("total").textContent = list.length + " из 94";
+      $("writers").innerHTML = list
+        .map(
+          (w) =>
+            "<details><summary><b>" +
+            number(w) +
+            "</b><span>" +
+            names[type(w)] +
+            "</span><span>Документов · " +
+            w.docs +
+            "</span><span>Слов · " +
+            w.usable +
+            "</span><span>Порог · " +
+            (w.min[m] ?? "—") +
+            "</span></summary><p>Размечено вхождений — " +
+            w.tokens +
+            ". " +
+            (w.hold === null
+              ? "Проверка внутри документа."
+              : "Контрольный документ № " + (w.hold + 1) + ".") +
+            "</p>" +
+            table(
+              [
+                "Слов",
+                "Док.",
+                "Ошибка",
+                "Контур",
+                "Повороты",
+                "Точно",
+                "Профиль, с",
+                "Генерация, мс",
+              ],
+              Object.entries(w.eval).map(([k, a]) => {
+                let v = a[m];
+                return [
+                  label(k) + (+k === w.usable ? " · все" : ""),
+                  a.pages,
+                  fmt(v[0], 4),
+                  fmt(v[1], 4),
+                  fmt(v[2], 4),
+                  v[4] * 4 + "/4",
+                  fmt(a.cpu),
+                  Math.round(a.gpu.reduce((a, b) => a + b) * 250),
+                ];
+              }),
+            ) +
+            loadTable(w, m) +
+            "</details>",
+        )
+        .join("");
+    }
+    $("method").onchange = render;
+    for (const id of ["find", "group", "sort"]) $(id).oninput = people;
+    render();
+  </script>
+</html>

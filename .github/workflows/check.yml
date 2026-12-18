@@ -35,5 +35,5 @@ jobs:
           mkdir -p "$HOME"
           bash scripts/setup-mac.sh codex
           .venv/bin/python brc.py skill claude
-          .venv/bin/python scripts/check-georg.py "$HOME/.claude/skills/brc-maxing/scripts/brc"
+          .venv/bin/python scripts/check-georg.py "$HOME/.claude/skills/brc-maxing/scripts/brc" georg-studio5
           .venv/bin/python brc.py test --device cpu

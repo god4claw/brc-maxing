@@ -51,11 +51,14 @@ class Word:
     gap: float
     source: int
     text: str
+    math: bool = False
 
 
 class GridFlow:
     def __init__(self, hand, seed, context=None, gap_context=None, shear=0., pen_field=None):
         self.pen_field = pen_field
+        self.line_motion = None
+        self.cadence_rng = None
         self.shear = shear
         self.context = context
         self.gap_context = gap_context
@@ -112,6 +115,11 @@ class GridFlow:
                 if self.context is not None and self.gap_context is not None and not math and not self.previous[0]:
                     pos = np.clip([across, position], 0, 1) - 0.5
                     cells += np.clip(pos @ self.gap_context, -0.25, 0.25)
+                if self.cadence_rng is not None:
+                    # Do not detach a preposition from the word that follows it.
+                    short = self.previous[1].lower() in {"к", "в", "у", "с", "по", "на", "из", "для", "о"}
+                    delta = self.cadence_rng.uniform(-0.31, 0.31)
+                    cells += 0.55 * delta - 0.12 if short else delta
                 gap = np.clip(cells + self.gap_offset, 0.77, 3.05) / model.height[0]
         if not self.pending:
             self.edge = self.rng.uniform(1.015, 1.103)
@@ -139,7 +147,7 @@ class GridFlow:
         if not glued or self.previous is None:
             self.previous = (math, word)
         self.pending.append(
-            Word(paths, width, gap, source, raw[: len(raw) - len(tail) + n])
+            Word(paths, width, gap, source, raw[: len(raw) - len(tail) + n], math)
         )
         self.width += width + gap
         return tail[n:]
@@ -191,6 +199,8 @@ class GridFlow:
         else:
             self.previous = None
             self.lift = 0
+        if self.line_motion is not None:
+            self.line_motion.apply(row, self.hand.model.height[0])
         parts, sources, text = [], [], ""
         spaces = []
         x = 0

@@ -4,13 +4,17 @@
 
 **[Скачать](https://github.com/moti4k/brc-maxing/archive/refs/heads/main.zip)**　·　[Запустить сайт](GUIDE.md#первый-запуск)　·　[Установить навык](GUIDE.md#codex-и-claude-code)　·　[Видео со звуком](https://github.com/moti4k/brc-maxing/releases/download/v0.4.0/BRS-Maxing.mp4)
 
-**Mac с чипом M** · [Установить навык одной командой](GUIDE.md#mac-с-чипом-m). Профили `georg-studio2` и `georg` включены в репозиторий. Фотографии для запуска не нужны.
+**[Гоше · Установка Studio 5 и готовые сообщения для агента](GEORG.md)**
 
-Для новой версии попроси навык «Используй georg-studio2, А4 в клетку». После установки можно проверить её из корня проекта командой
+**Mac с чипом M** · [Установить навык одной командой](GUIDE.md#mac-с-чипом-m). Профили `georg-studio5`, `georg-studio4`, `georg-studio3`, `georg-studio2` и `georg` включены в репозиторий. Фотографии для запуска не нужны.
+
+Для новой версии попроси навык «Используй georg-studio5, А4 в клетку». После установки можно проверить её из корня проекта командой
 
 ```bash
-bash skills/brc-maxing/scripts/brc --device cpu render sample.pdf --style georg-studio2 --paper grid --size a4 --attempts 6 --text examples/studio2.txt --seed 123
+bash skills/brc-maxing/scripts/brc --device cpu render sample.pdf --style georg-studio5 --paper grid --size a4 --attempts 6 --text examples/studio5.txt --seed 123
 ```
+
+Studio 5 использует веса Studio 2 и параметры штрихов из `models/georg-gestures.json`. При написании букв она учитывает соседние буквы и положение в слове. Есть несколько форм для П, я, x, y, d и плюса. На клетке движение по строке рассчитывается после переноса. Studio 4 использует веса Studio 2. При каждом повторе меняются форма букв и связок, скобки и математические знаки. На клетке меняются интервалы между словами. Studio 3 сохраняет прежнюю форму букв и размещение степеней, индексов и пределов. Для сравнения повтори команду с другим именем файла и профилем `georg-studio3`, сохранив значение `--seed`.
 
 ### Как это работает
 

@@ -1,0 +1,85 @@
+{
+    "context": {
+        "family": "ipad-stylus",
+        "metric": "paired_geometry",
+        "direction": "min",
+        "domain": "vision",
+        "baseline": "G24_small_aug_85"
+    },
+    "history": "blind",
+    "use_estimates": false,
+    "active_seconds": 1800,
+    "reserve_seconds": 420,
+    "mode": "maximum",
+    "hosts": {
+        "worker": {
+            "threads": 2,
+            "ram_gib": 10,
+            "gpus": 1,
+            "vram_gib": 15
+        }
+    },
+    "branch_caps": {},
+    "candidates": [
+        {
+            "id": "wider",
+            "branch": "wider",
+            "method": "wider",
+            "host": "worker",
+            "threads": 2,
+            "ram_gib": 6,
+            "gpus": 1,
+            "vram_gib": 8,
+            "seconds": 640,
+            "required": true,
+            "upside": 0.08,
+            "prior_win": 0.4,
+            "question": "Does sampling 12 additional variants increase usable coverage?"
+        },
+        {
+            "id": "motion",
+            "branch": "motion",
+            "method": "motion",
+            "host": "worker",
+            "threads": 2,
+            "ram_gib": 6,
+            "gpus": 1,
+            "vram_gib": 8,
+            "seconds": 270,
+            "required": true,
+            "upside": 0.06,
+            "prior_win": 0.4,
+            "question": "Does profile-conditioned local direction generalize?"
+        },
+        {
+            "id": "breaks",
+            "branch": "breaks",
+            "method": "breaks",
+            "host": "worker",
+            "threads": 2,
+            "ram_gib": 6,
+            "gpus": 1,
+            "vram_gib": 8,
+            "seconds": 220,
+            "required": true,
+            "upside": 0.04,
+            "prior_win": 0.4,
+            "question": "Does a stronger lift prior improve topology?"
+        },
+        {
+            "id": "audit",
+            "branch": "audit",
+            "method": "audit",
+            "host": "worker",
+            "threads": 2,
+            "ram_gib": 6,
+            "gpus": 1,
+            "vram_gib": 8,
+            "seconds": 110,
+            "required": true,
+            "upside": 0.02,
+            "prior_win": 0.4,
+            "question": "Do choices transfer to unseen-in-fit writers?"
+        }
+    ]
+}

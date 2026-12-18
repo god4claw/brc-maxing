@@ -94,7 +94,7 @@ class StrokeOffsets:
         return np.split(points, np.cumsum(list(map(len, stem)))[:-1])
 
 
-def generate(style, text, seed, attempts, *, allow_word=True, history=None):
+def generate(style, text, seed, attempts, *, allow_word=True, history=None, motion=None):
     rng = np.random.default_rng(seed)
     word = text.rstrip(".,:;!?")
     ending = text[len(word) :]
@@ -109,7 +109,7 @@ def generate(style, text, seed, attempts, *, allow_word=True, history=None):
     ):
         from .letter_flow import render
 
-        return render(style, text, seed, attempts, history=history)
+        return render(style, text, seed, attempts, history=history, word_motion=motion)
     shifts, gaps = (
         adapter.predict(style, word, seed) if adapter is not None else (None, None)
     )

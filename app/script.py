@@ -270,7 +270,7 @@ def link_letter(paths, letter, prev, c, x):
     return 1
 
 
-def line(atlas, text, spacing, rng, variation, flow=False, *, georg=False, caps=None):
+def line(atlas, text, spacing, rng, variation, flow=False, *, georg=False, caps=None, motion=None):
     paths = []
     prose = []
     joins = 0
@@ -279,7 +279,7 @@ def line(atlas, text, spacing, rng, variation, flow=False, *, georg=False, caps=
     previous = None
     tilt, pace, level = 0.0, 1.0, 0.0
     rhythm = None
-    for c in text:
+    for i, c in enumerate(text):
         if c.isspace():
             rhythm = None
             x += spacing * rng.uniform(0.75, 1.14)
@@ -304,6 +304,10 @@ def line(atlas, text, spacing, rng, variation, flow=False, *, georg=False, caps=
             # The alternate bowls have different knot counts from the atlas.
             # They already carry their own variation.
             controls, mode = caps.capital(), None
+        if motion is not None and c == "П" and georg:
+            controls, mode = motion.pe(i), None
+        if personal and hasattr(motion, "controls"):
+            controls, mode = motion.controls(i, controls, mode)
         letter = glyph(
             controls,
             rng,
@@ -345,6 +349,8 @@ def line(atlas, text, spacing, rng, variation, flow=False, *, georg=False, caps=
                 stem[0] = bar[anchor]
             f = np.linspace(0, 1, len(stem))[:, None]
             stem[:] = 0.22 * stem + 0.78 * ((1 - f) * stem[0] + f * stem[-1])
+        if motion is not None:
+            letter = motion.letter(letter, i, c)
         pts = np.concatenate(letter)
         gap = rng.uniform(0.06, 0.21) if prev else 0
         if c in MARKS or prev in MARKS:
@@ -453,7 +459,7 @@ def supported(atlas, text):
 
 
 def render(
-    atlas, text, spacing, seed, attempts, variation=None, *, flow=False, georg=False, notebook_caps=False
+    atlas, text, spacing, seed, attempts, variation=None, *, flow=False, georg=False, notebook_caps=False, motion=None
 ):
     if not supported(atlas, text):
         return None
@@ -466,7 +472,7 @@ def render(
     best = None
     for _ in range(attempts):
         paths, joins = line(
-            atlas, text, spacing, rng, variation or {}, flow, georg=georg, caps=caps
+            atlas, text, spacing, rng, variation or {}, flow, georg=georg, caps=caps, motion=motion
         )
         score = evaluate(paths, text)
         if best is None or score < best[0]:

@@ -1,0 +1,710 @@
+<!doctype html>
+<html lang="ru">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>G24 · Размер модели и аугментация</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      color: #142f37;
+      background: #f6f5f0;
+      font:
+        15px/1.45 system-ui,
+        sans-serif;
+    }
+    main {
+      width: min(1360px, 94%);
+      margin: 30px auto 55px;
+    }
+    header,
+    .bar,
+    .pager,
+    .title {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    header,
+    .title {
+      justify-content: space-between;
+    }
+    header {
+      letter-spacing: 1.9px;
+      font-size: 12px;
+      font-weight: 800;
+      color: #19675d;
+      border-bottom: 1px solid #d0dad6;
+      padding-bottom: 14px;
+    }
+    h1 {
+      font-size: clamp(28px, 4vw, 48px);
+      letter-spacing: -0.045em;
+      line-height: 1.07;
+      margin: 25px 0 10px;
+    }
+    p {
+      max-width: 980px;
+      color: #40585e;
+      margin: 10px 0 18px;
+    }
+    button,
+    input,
+    select {
+      font: inherit;
+      color: inherit;
+      min-width: 0;
+      max-width: 100%;
+      border: 1px solid #c8d6d1;
+      background: white;
+      border-radius: 9px;
+      padding: 8px 12px;
+    }
+    button,
+    select,
+    label,
+    summary {
+      cursor: pointer;
+    }
+    button:disabled {
+      opacity: 0.42;
+      cursor: default;
+    }
+    button:hover:enabled,
+    select:hover {
+      border-color: #14685d;
+    }
+    button.on {
+      color: white;
+      background: #12675b;
+    }
+    input[type="checkbox"],
+    input[type="range"] {
+      accent-color: #12675b;
+      vertical-align: middle;
+    }
+    input[type="search"] {
+      width: 170px;
+    }
+    #profiles {
+      color: #536b70;
+    }
+    #models {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin: 17px 0 9px;
+    }
+    #models button {
+      text-align: left;
+      padding: 13px 15px;
+      border-radius: 14px;
+    }
+    #models b {
+      display: block;
+      font-size: 28px;
+      letter-spacing: -1px;
+      margin: 5px 0;
+    }
+    #models span {
+      display: block;
+      font-size: 13px;
+      opacity: 0.85;
+    }
+    #ci,
+    small,
+    footer {
+      font-size: 13px;
+      color: #516b72;
+    }
+    details {
+      margin: 16px 0;
+      color: #234b4d;
+    }
+    summary {
+      font-weight: 650;
+    }
+    #guide {
+      background: #e8efeb;
+      padding: 16px 20px;
+      border-radius: 12px;
+      margin: 12px 0;
+    }
+    #guide p {
+      margin: 8px 0;
+    }
+    #guide .row {
+      border-radius: 8px;
+      margin: 10px 0;
+    }
+    #tools {
+      margin: 20px 0 11px;
+    }
+    .pager {
+      margin-left: auto;
+      font-variant-numeric: tabular-nums;
+    }
+    #grid {
+      overflow: hidden;
+      background: white;
+      border: 1px solid #dce5e1;
+      border-radius: 16px;
+    }
+    .row {
+      display: grid;
+      align-items: center;
+      grid-template-columns: 15% 28.33% 28.33% 28.34%;
+      background: white;
+      border-bottom: 1px solid #dce5e1;
+    }
+    .row:last-child {
+      border-bottom: none;
+    }
+    .row > div {
+      padding: 9px 14px;
+      min-width: 0;
+      text-align: center;
+    }
+    .row > div:first-child {
+      text-align: left;
+      overflow-wrap: anywhere;
+    }
+    .row > div:last-child {
+      background: #eef6f2;
+      align-content: center;
+      align-self: stretch;
+    }
+    .head,
+    .head > div:last-child {
+      background: #dce9e4;
+      font-weight: 650;
+    }
+    .row b,
+    .row strong {
+      display: block;
+    }
+    .row b {
+      font-size: 17px;
+    }
+    .good {
+      color: #116e5a;
+    }
+    .bad {
+      color: #ad4425;
+    }
+    .neutral {
+      color: #687a7b;
+    }
+    svg {
+      display: block;
+      width: 100%;
+      max-height: 144px;
+    }
+    #grid svg {
+      cursor: zoom-in;
+    }
+    footer {
+      margin-top: 22px;
+    }
+    dialog {
+      border: none;
+      border-radius: 16px;
+      width: min(94vw, 870px);
+      padding: 20px;
+      text-align: center;
+      color: inherit;
+    }
+    dialog::backdrop {
+      background: #112e37aa;
+    }
+    dialog svg {
+      max-height: 21vh;
+    }
+    dialog h2 {
+      margin: 0;
+    }
+    dialog p {
+      margin: 5px auto;
+    }
+    #progress {
+      width: 55%;
+    }
+    #count {
+      min-width: 85px;
+    }
+    #empty {
+      text-align: center;
+      padding: 24px;
+    }
+    #help {
+      font-size: 14px;
+    }
+    @media (max-width: 850px) {
+      #models {
+        grid-template-columns: 1fr 1fr;
+      }
+      .row {
+        grid-template-columns: 136px repeat(3, minmax(0, 1fr));
+      }
+      .row > div {
+        padding: 8px;
+      }
+      .pager {
+        margin-left: 0;
+      }
+    }
+    @media (max-width: 620px) {
+      main {
+        margin-top: 16px;
+      }
+      header {
+        font-size: 10px;
+      }
+      .bar {
+        gap: 7px;
+      }
+      body {
+        font-size: 14px;
+      }
+      #models button {
+        padding: 10px;
+      }
+      #models b {
+        font-size: 24px;
+      }
+      .row {
+        display: block;
+      }
+      .row > div:first-child {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        background: #dce9e4;
+        flex-wrap: wrap;
+      }
+      .row > div:not(:first-child)::before {
+        content: attr(data-caption);
+        display: block;
+        text-align: left;
+        color: #486366;
+        font-size: 12px;
+      }
+      .row svg {
+        max-height: 98px;
+      }
+      .row.head {
+        display: none;
+      }
+      .pager {
+        margin-left: auto;
+      }
+      input[type="search"] {
+        width: 145px;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <span>DEEPWRITING　/　IPAD</span><span>ОПЫТ G24　·　ТРАНСФОРМЕР</span>
+    </header>
+    <h1>Как меняется форма слова</h1>
+    <p>
+      Слева запись с планшета, в центре G23б, справа результат выбранной модели.
+      Выбери карточку, чтобы сравнить размер модели и эффект аугментации. Числа
+      показывают изменение ошибки формы относительно G23б.
+    </p>
+    <div class="bar">
+      <select id="panel" aria-label="Выборка">
+        <option value="test">Контроль · 378 слов</option>
+        <option value="extra">Дополнительно · 72 слова</option>
+        <option value="archive">Архив · 248 слов</option>
+        <option value="dev">Подбор · 87 слов</option></select
+      ><select id="power" aria-label="Сила коррекции">
+        <option value="85">Коррекция 85%</option>
+        <option value="40">Коррекция 40%</option></select
+      ><label
+        ><input id="personal" type="checkbox" /> Калибровка по автору</label
+      ><span id="profiles"></span>
+    </div>
+    <div id="models"></div>
+    <div id="ci"></div>
+    <details id="more">
+      <summary>Как менялись тренировочные записи</summary>
+      <div id="guide">
+        <p>
+          Для обучения я слегка менял ширину, наклон букв, изгиб и положение
+          штрихов по высоте. Преобразование плавно действует на всё слово.
+          Порядок точек, отрывы и подпись сохраняются. Ниже показаны две
+          иллюстрации таких изменений на исходных траекториях в полном
+          разрешении.
+        </p>
+        <div class="bar">
+          <select id="example" aria-label="Пример аугментации"></select>
+        </div>
+        <div class="row head">
+          <div>Слово</div>
+          <div>Исходник</div>
+          <div>Вариант 1</div>
+          <div>Вариант 2</div>
+        </div>
+        <div id="examples"></div>
+        <p>
+          Компактный трансформер содержит 113 736 параметров, большой — 2 290
+          184. Каждый обучен дважды. Обе версии с аугментацией используют те же
+          пары и число шагов, что и обычные. В итоговой коррекции усредняются
+          восемь коэффициентов деформации двух запусков.
+        </p>
+        <p>
+          Дополнительная калибровка оценивает, как меняются настоящие штрихи
+          автора после обработки. Из предсказания вычитается типичная поправка.
+          Для этого опыта фиксированы компактная модель с аугментацией и сила
+          40%. Его добавили после основной проверки.
+        </p>
+        <p>
+          На этапе подбора выбрана компактная модель с аугментацией и силой 85%.
+          Это локальная коррекция траектории. Она сохраняет разрывы, поэтому
+          потерянные связки и пропущенные буквы могут остаться. Если хотя бы
+          одно из двух чтений OCR ухудшается, возвращается G23б.
+        </p>
+        <p>
+          В расчёте для карточек каждый автор имеет равный вес. Сначала по его
+          словам усредняются ошибка контура и расхождение направлений, затем
+          берётся их среднее геометрическое. Интервалы получены по 10 000 парных
+          перевыборок авторов. В таблице показана мера для отдельного слова.
+          Фильтры меняют только примеры. «Новые слова» означает отсутствие в
+          словаре пар G24. «Проверить подпись» отмечает спорные соответствия
+          слова записи. Пять пометок в архиве сделаны после просмотра,
+          возможное чтение указано рядом. Все записи остаются в основных расчётах.
+          Фильтры отрывов сравнивают количество подъёмов пера, включая точки
+          и перекладины букв. Старые исследования уже использовали эти документы.
+        </p>
+      </div>
+    </details>
+    <div class="bar" id="tools">
+      <select id="filter" aria-label="Фильтр">
+        <option value="all">Все примеры</option>
+        <option value="good">Стало ближе</option>
+        <option value="bad">Стало дальше</option>
+        <option value="same">Без изменений</option>
+        <option value="unseen">Новые слова</option>
+        <option value="more">Больше отрывов</option>
+        <option value="less">Меньше отрывов</option>
+        <option value="equal">Столько же отрывов</option>
+        <option value="flag">Проверить подпись</option>
+      </select>
+      <select id="author" aria-label="Автор"></select>
+      <input
+        type="search"
+        id="word"
+        placeholder="Поиск слова"
+        aria-label="Поиск слова"
+      />
+      <label><input type="checkbox" id="over" /> Наложить G23б</label>
+      <label><input type="checkbox" id="dots" /> Отрывы пера</label>
+      <div class="pager">
+        <span id="count"></span><button id="prev" aria-label="Назад">←</button
+        ><button id="next" aria-label="Дальше">→</button>
+      </div>
+    </div>
+    <div id="grid">
+      <div class="row head">
+        <div>Слово</div>
+        <div>Планшет</div>
+        <div>G23б</div>
+        <div id="current">G24</div>
+      </div>
+      <div id="rows"></div>
+    </div>
+    <footer>
+      Локальное некоммерческое исследование　·　DeepWriting　·　E. Aksan, F.
+      Pece, O. Hilliges　·　ETH Zürich
+    </footer>
+    <dialog id="zoom">
+      <div class="title">
+        <h2 id="title"></h2>
+        <button id="close">Закрыть</button>
+      </div>
+      <p id="status"></p>
+      <label
+        >Доля точек
+        <input id="progress" type="range" min="0" max="100" value="100" />
+        <output id="pct"></output
+      ></label>
+      <div id="detail"></div>
+    </dialog>
+  </main>
+  <script>
+    const data = __REPORT__,
+      $ = (id) => document.getElementById(id);
+    const names = [
+      "Компактная",
+      "Компактная + аугм.",
+      "Большая",
+      "Большая + аугм.",
+    ];
+    const percent = (x) =>
+      (x > 0 ? "+" : "") + (100 * x).toFixed(2).replace(".", ",") + "%";
+    let panel,
+      index = 1,
+      key,
+      view = [],
+      start = 0,
+      focusRow;
+    function path(seq, color, ratio = 1) {
+      let n = Math.round(seq.reduce((v, s) => v + s.length, 0) * ratio),
+        d = "",
+        ends = "";
+      for (const s of seq) {
+        if (n <= 0) break;
+        const pts = s.slice(0, n);
+        d += "M" + pts.join("L") + (pts.length === 1 ? "l.15 0" : "");
+        n -= s.length;
+        if ($("dots").checked && n >= 0 && s !== seq.at(-1))
+          ends +=
+            '<circle fill="#e06125" cx="' +
+            pts.at(-1)[0] +
+            '" cy="' +
+            pts.at(-1)[1] +
+            '" r="5"/>';
+      }
+      return (
+        (d
+          ? '<path stroke="' +
+            color +
+            '" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none" d="' +
+            d +
+            '"/>'
+          : "") + ends
+      );
+    }
+    function svg(seq, old, ratio = 1, active = false) {
+      return (
+        '<svg viewBox="0 0 672 208" ' +
+        (active
+          ? 'role="button" aria-label="Увеличить слово" tabindex="0"'
+          : "") +
+        ">" +
+        (old && $("over").checked ? path(old, "#e69a63", ratio) : "") +
+        path(seq, "#142c32", ratio) +
+        "</svg>"
+      );
+    }
+    function showExample() {
+      const e = data.examples[+$("example").value];
+      $("examples").innerHTML =
+        '<div class="row"><div><b>' +
+        e.word +
+        "</b><small>№ " +
+        e.id +
+        "</small></div>" +
+        e.paths
+          .map(
+            (p, i) =>
+              '<div data-caption="' +
+              ["Исходник", "Вариант 1", "Вариант 2"][i] +
+              '">' +
+              svg(p) +
+              "</div>",
+          )
+          .join("") +
+        "</div>";
+    }
+    function update() {
+      const personal = $("personal").checked;
+      if (personal) {
+        index = 1;
+        $("power").value = "40";
+      }
+      $("power").disabled = personal;
+      key = personal ? "personal" : data.arms[index] + "_" + $("power").value;
+      $("models").replaceChildren(
+        ...names.map((name, i) => {
+          const arm =
+              personal && i === 1
+                ? "personal"
+                : data.arms[i] + "_" + $("power").value,
+            stats = panel.stats[arm],
+            button = document.createElement("button");
+          button.innerHTML =
+            (personal && i === 1 ? "С калибровкой" : name) +
+            "<b>" +
+            percent(stats.relative[13]) +
+            "</b><span>Ближе у " +
+            stats.better +
+            " из " +
+            panel.writers +
+            " авторов</span>";
+          button.classList.toggle("on", i === index);
+          button.setAttribute("aria-pressed", i === index);
+          button.onclick = () => {
+            $("personal").checked = false;
+            index = i;
+            update();
+          };
+          return button;
+        }),
+      );
+      const interval = panel.stats[key].ci[13];
+      $("ci").textContent =
+        "95% интервал изменения ошибки формы от " +
+        percent(interval[0]) +
+        " до " +
+        percent(interval[1]) +
+        ". Отрицательное значение означает уменьшение ошибки.";
+      $("current").textContent =
+        "G24 · " + (personal ? "Калибровка" : names[index]);
+      $("profiles").textContent =
+        key === data.selected
+          ? "Выбрано на этапе подбора"
+          : "Экспериментальный вариант";
+      filter();
+    }
+    function filter() {
+      const f = $("filter").value,
+        search = $("word").value.trim().toLowerCase();
+      view = panel.rows.filter(
+        (r) =>
+          ($("author").value === "" || r.id === +$("author").value) &&
+          r.w.includes(search) &&
+          {
+            all: true,
+            good: r.delta[key] < 0,
+            bad: r.delta[key] > 0,
+            same: !r.paths[key],
+            flag: r.flag,
+            more: r.base.length > r.ref.length,
+            less: r.base.length < r.ref.length,
+            equal: r.base.length === r.ref.length,
+            unseen: r.unseen,
+          }[f],
+      );
+      if (f === "good" || f === "bad")
+        view.sort((a, b) => Math.abs(b.delta[key]) - Math.abs(a.delta[key]));
+      start = 0;
+      render();
+    }
+    function render() {
+      $("prev").disabled = !start;
+      $("next").disabled = start + 10 >= view.length;
+      $("count").textContent = view.length
+        ? start +
+          1 +
+          "–" +
+          Math.min(view.length, start + 10) +
+          " из " +
+          view.length
+        : "Нет примеров";
+      $("rows").innerHTML =
+        view
+          .slice(start, start + 10)
+          .map((r, i) => {
+            const change = r.delta[key],
+              next = r.paths[key] || r.base;
+            return (
+              '<div class="row" data-id="' +
+              i +
+              '"><div><small>№ ' +
+              r.id +
+              "</small><b>" +
+              r.w +
+              '</b><strong class="' +
+              (change < 0 ? "good" : change > 0 ? "bad" : "neutral") +
+              '">' +
+              percent(change) +
+              "</strong>" +
+              (r.review ? "<small>Похоже на «" + r.review + "»</small>" : r.flag ? "<small>Проверить подпись</small>" : "") +
+              '</div><div data-caption="Планшет">' +
+              svg(r.ref, null, 1, true) +
+              '</div><div data-caption="G23б">' +
+              svg(r.base, null, 1, true) +
+              '</div><div data-caption="G24">' +
+              svg(next, r.base, 1, true) +
+              "</div></div>"
+            );
+          })
+          .join("") || '<div id="empty">Нет подходящих слов</div>';
+    }
+    function init() {
+      panel = data.panels[$("panel").value];
+      $("author").replaceChildren(
+        new Option("Все авторы", ""),
+        ...Array.from(
+          new Set(panel.rows.map((r) => r.id)),
+          (id) => new Option("Автор " + id, id),
+        ),
+      );
+      $("filter").value = "all";
+      $("word").value = "";
+      update();
+    }
+    function zoom() {
+      const r = focusRow,
+        ratio = +$("progress").value / 100;
+      $("pct").textContent = $("progress").value + "%";
+      $("detail").innerHTML = ["Планшет", "G23б", $("current").textContent]
+        .map(
+          (t, i) =>
+            "<b>" +
+            t +
+            "</b>" +
+            svg(
+              [r.ref, r.base, r.paths[key] || r.base][i],
+              i === 2 ? r.base : null,
+              ratio,
+            ),
+        )
+        .join("");
+    }
+    function openRow(e) {
+      const row = e.target.closest("[data-id]");
+      if (!row) return;
+      focusRow = view[start + Number(row.dataset.id)];
+      $("title").textContent = focusRow.w + " · № " + focusRow.id;
+      $("status").textContent =
+        (focusRow.paths[key]
+          ? "Изменение ошибки формы " + percent(focusRow.delta[key])
+          : "Сохранён исходный вариант G23б") +
+        ". В оригинале отрывов " +
+        (focusRow.ref.length - 1) +
+        ", в генерации " +
+        (focusRow.base.length - 1) +
+        ".";
+      $("progress").value = "100";
+      zoom();
+      $("zoom").showModal();
+    }
+    $("rows").onclick = openRow;
+    $("rows").onkeydown = (e) => {
+      if (e.key === "Enter") openRow(e);
+    };
+    $("progress").oninput = zoom;
+    $("close").onclick = () => $("zoom").close();
+    $("prev").onclick = () => {
+      start -= 10;
+      render();
+    };
+    $("next").onclick = () => {
+      start += 10;
+      render();
+    };
+    $("dots").onchange = $("over").onchange = () => {
+      render();
+      showExample();
+    };
+    $("personal").onchange = update;
+    $("panel").onchange = init;
+    $("word").oninput = filter;
+    $("author").onchange = $("filter").onchange = filter;
+    $("power").onchange = update;
+    $("example").replaceChildren(
+      ...data.examples.map((e, i) => new Option(e.word, i)),
+    );
+    $("example").onchange = showExample;
+    showExample();
+    init();
+  </script>
+</html>

@@ -11,6 +11,12 @@ from .numero import Numero
 from .lettering import GRID
 from .transfer import Profile, slant as slant
 
+CONTEXT_STYLES = {"georg-studio5", "matvey-studio5"}
+GEORG_NOTEBOOK = {"georg-studio5", "georg-studio2", "georg-studio3", "georg-studio4"}
+GEORG_STYLES = GEORG_NOTEBOOK | {"georg", "georg-studio"}
+DYNAMIC_STYLES = CONTEXT_STYLES | {"georg-studio4", "matvey-studio4"}
+PLACEMENT_STYLES = DYNAMIC_STYLES | {"georg-studio3", "matvey-studio3"}
+
 HEADING = re.compile(r"(Задача\s*)?№\s*(\d+(?:\.\d+)*)(\.?)")
 
 
@@ -146,6 +152,15 @@ class Writer:
             Numero(refs.numero) if getattr(refs, "numero", None) is not None else None
         )
         self.heading = None
+        self.sequence = None
+        if getattr(refs, "name", None) in CONTEXT_STYLES:
+            from .context_pen import ContextSequence
+
+            self.sequence = ContextSequence(seed, refs.name == "georg-studio5")
+        elif getattr(refs, "name", None) in DYNAMIC_STYLES:
+            from .hand_dynamics import PenSequence
+
+            self.sequence = PenSequence(seed, refs.name == "georg-studio4")
         self.number_rng = np.random.default_rng([seed, 3661])
         self.history = None
         if getattr(refs, "variation_fields", None) is not None:
@@ -256,17 +271,21 @@ class Writer:
 
             from .cursive import generate as cursive
 
+            sequence = getattr(self, "sequence", None)
+            motion = sequence.word(text) if sequence else None
+
             def draw(seed):
                 if getattr(self.refs, "forms", None):
                     return cursive(
                         self.refs, text, seed, self.attempts,
-                        history=getattr(self, "history", None),
+                        history=getattr(self, "history", None), motion=motion,
                     )
                 return render(
                     self.script, text, self.spacing, seed, self.attempts,
                     self.refs.variation, flow=self.refs.flow,
-                    notebook_caps=getattr(self.refs, "name", None) == "georg-studio2",
-                    georg=getattr(self.refs, "name", None) in ("georg", "georg-studio", "georg-studio2"),
+                    motion=motion,
+                    notebook_caps=getattr(self.refs, "name", None) in GEORG_NOTEBOOK,
+                    georg=getattr(self.refs, "name", None) in GEORG_STYLES,
                 )
 
             seed = self.seed + self.calls + 1
@@ -370,10 +389,22 @@ class Writer:
                 )
 
                 if isinstance(self.refs, styles.Style):
-                    if self.refs.pen_field is not None:
+                    if self.refs.name in CONTEXT_STYLES:
+                        from .context_pen import ContextMath
+
+                        self.writer.motion = ContextMath(self.seed, self.sequence.georg)
+                    elif getattr(self, "sequence", None):
+                        from .hand_dynamics import MathMotion
+
+                        self.writer.motion = MathMotion(self.seed, self.sequence.georg)
+                    elif self.refs.pen_field is not None:
                         from .symbol_motion import SymbolMotion
 
-                        self.writer.motion = SymbolMotion(self.seed, self.refs.name == "georg-studio2")
+                        self.writer.motion = SymbolMotion(self.seed, self.refs.name in GEORG_NOTEBOOK)
+                    if self.refs.name in PLACEMENT_STYLES:
+                        from .placement import ScriptPlacement
+
+                        self.writer.placement = ScriptPlacement(self.seed, self.refs.name.startswith("georg-"))
                     self.writer.curves = self.refs.curves
                     self.writer.math_variants = self.refs.math_variants
                     self.writer.math_functions = self.refs.math_functions
@@ -395,7 +426,7 @@ class Writer:
             paths, warn = self.prose(title.strip()) if title else ([], False)
             x = max((a[:, 0].max() for a in paths), default=-1.25) + 1.25
             number, _ = self.part(True, digits)
-            if getattr(getattr(self, "refs", None), "name", None) == "georg-studio2":
+            if getattr(getattr(self, "refs", None), "name", None) in GEORG_NOTEBOOK:
                 from .symbol_motion import notebook_number
 
                 sign, self.last_number = notebook_number(number, self.number_rng, getattr(self, "last_number", None))
@@ -541,6 +572,16 @@ def generate(text, refs, progress, seed, attempts=2, on_page=None, *, paper=None
         GridFlow(hand, seed, getattr(refs, "grid_context", None), getattr(refs, "gap_context", None), getattr(refs, "word_shear", 0.0), getattr(refs, "pen_field", None))
         if hand and paper == "grid" else None
     )
+    if grid and getattr(refs, "name", None) in PLACEMENT_STYLES:
+        from .placement import LineMotion
+
+        grid.line_motion = LineMotion(seed, refs.name.startswith("georg-"))
+        if refs.name in CONTEXT_STYLES:
+            from .context_pen import ContextLine
+
+            grid.line_motion = ContextLine(seed, refs.name == "georg-studio5")
+        if refs.name in DYNAMIC_STYLES:
+            grid.cadence_rng = np.random.default_rng([seed, 7466])
     offsets = getattr(refs, "calculation_offsets", None)
     calculations = Calculations(offsets, hand.model, seed) if grid and offsets else None
     baseline = hand.top if hand else 55
@@ -622,6 +663,14 @@ def generate(text, refs, progress, seed, attempts=2, on_page=None, *, paper=None
         # Leave space for the pen on both rows. A lower integral limit
         # can otherwise look like an exponent on the line below.
         clearance = 2.8
+        if grid and grid.line_motion and proof:
+            # Keep lower limits visually separate from a power on the next
+            # row. Inspect the wrapped fragments, including carried formulas.
+            before = proof_rows[-1].get("text", "") if page else ""
+            current = proof.get("text", "")
+            if any("$" in line and ("_" in line or "^" in line)
+                   for line in (before, current)):
+                clearance = 0.44 * GRID
         if grid and pen_width and getattr(refs, "math_rules", ()):
             clearance = max(clearance, 3.25 * pen_width)
         y = max(baseline, bottom + clearance - low[1] * height)

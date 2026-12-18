@@ -1,0 +1,14 @@
+№ 1
+Пусть $x>0$. Для замены положим $t=\sqrt{x}$.
+$x=t^2,\quad dx=2t\,dt$
+$\int\frac{dx}{\sqrt{x}+1}=\int\frac{2t\,dt}{t+1}$
+$=2\int(1-\frac{1}{t+1})\,dt$
+$=2\sqrt{x}-2\ln(\sqrt{x}+1)+C$
+
+№ 2
+При $x>0$ найдём решение уравнения.
+$y'=\frac{y}{2x},\quad y(1)=3$
+$\frac{dy}{y}=\frac{dx}{2x}$
+$\ln|y|=\frac{1}{2}\ln x+C$
+$y=C_1\sqrt{x},\quad C_1=3$
+Ответ. $y=3\sqrt{x}$.

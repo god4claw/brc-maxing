@@ -1,0 +1,549 @@
+<!doctype html>
+<html lang="ru">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Длительность обучения · DeepWriting</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      color: #163431;
+      background: #f6f5ee;
+      font:
+        16px/1.5 system-ui,
+        sans-serif;
+      font-variant-numeric: tabular-nums;
+    }
+    main {
+      max-width: 1220px;
+      margin: auto;
+      padding: 34px 26px;
+    }
+    header,
+    .bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    header {
+      color: #17665b;
+      font-size: 12px;
+      font-weight: 750;
+      letter-spacing: 1.6px;
+    }
+    h1 {
+      font-size: clamp(34px, 4.6vw, 57px);
+      line-height: 1.07;
+      letter-spacing: -0.05em;
+      margin: 28px 0 16px;
+    }
+    p {
+      color: #4a625e;
+      max-width: 910px;
+      margin: 12px 0 18px;
+    }
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin: 22px 0;
+    }
+    .card {
+      padding: 16px 21px;
+      background: white;
+      border-radius: 12px;
+      border: 1px solid #dfe4dc;
+      font-size: 14px;
+    }
+    .card b {
+      display: block;
+      font-size: 29px;
+      letter-spacing: -1px;
+    }
+    .card:first-child {
+      color: white;
+      background: #155a53;
+    }
+    .bar {
+      margin: 18px 0 12px;
+      justify-content: start;
+    }
+    button,
+    select {
+      border-radius: 8px;
+      padding: 8px 11px;
+      background: white;
+      border: 1px solid #aac3bb;
+      color: inherit;
+      font: inherit;
+      max-width: 100%;
+      cursor: pointer;
+    }
+    button:disabled {
+      opacity: 0.45;
+    }
+    #total {
+      margin-left: auto;
+    }
+    .paper {
+      border: 1px solid #dfe4dc;
+      border-radius: 12px;
+      background: white;
+      overflow: hidden;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1.05fr repeat(3, 2fr);
+      column-gap: 22px;
+      align-items: center;
+      padding: 8px 13px;
+      border-top: 1px solid #ebeee8;
+    }
+    .head {
+      background: #e2ebe5;
+      font-size: 14px;
+      font-weight: 650;
+      text-align: center;
+      padding: 11px 13px;
+    }
+    .cell {
+      text-align: center;
+    }
+    .cell img {
+      display: block;
+      width: 100%;
+      max-width: 336px;
+      margin: auto;
+    }
+    .cell span {
+      display: inline-block;
+      font-size: 12px;
+      background: #eff4ed;
+      border-radius: 8px;
+      padding: 1px 9px;
+      color: #425b56;
+    }
+    .desc {
+      padding-left: 6px;
+      overflow-wrap: anywhere;
+    }
+    .desc strong {
+      display: block;
+      font-size: 19px;
+    }
+    .desc small {
+      display: block;
+      color: #56726e;
+    }
+    .desc em {
+      font-size: 13px;
+      font-style: normal;
+      color: #17665b;
+    }
+    .desc .bad {
+      color: #aa4832;
+    }
+    footer {
+      font-size: 13px;
+      color: #54706a;
+      margin-top: 24px;
+    }
+    details {
+      margin: 14px 0;
+    }
+    summary {
+      cursor: pointer;
+      font-weight: 600;
+    }
+    a {
+      color: inherit;
+    }
+    @media (max-width: 720px) {
+      main {
+        padding: 18px 10px;
+      }
+      .cards {
+        grid-template-columns: 1fr;
+      }
+      .card {
+        padding: 9px 14px;
+      }
+      .card b {
+        font-size: 24px;
+      }
+      .grid {
+        grid-template-columns: repeat(3, 1fr);
+        column-gap: 4px;
+        padding: 9px 0;
+      }
+      .desc {
+        grid-column: 1/-1;
+        display: flex;
+        align-items: baseline;
+        gap: 7px;
+        flex-wrap: wrap;
+      }
+      .head > div:first-child {
+        display: none;
+      }
+      .head,
+      .desc small {
+        font-size: 12px;
+      }
+      .cell span {
+        font-size: 10px;
+      }
+      .desc strong {
+        font-size: 16px;
+      }
+      #total {
+        margin: 0;
+      }
+    }
+    .scroll {
+      overflow: auto;
+      border-radius: 12px;
+      background: white;
+      border: 1px solid #dfe4dc;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      white-space: nowrap;
+    }
+    td,
+    th {
+      font-size: 14px;
+      text-align: right;
+      padding: 10px 15px;
+    }
+    th {
+      background: #e2ebe5;
+    }
+    td:first-child,
+    th:first-child {
+      text-align: left;
+    }
+    td {
+      border-top: 1px solid #ebeee8;
+    }
+    tr.best {
+      background: #d4ede4;
+      color: #124c44;
+      font-weight: 650;
+    }
+    h2 {
+      letter-spacing: -0.03em;
+    }
+    .hint {
+      font-size: 14px;
+    }
+    #mode {
+      font-weight: 650;
+      color: #135b52;
+    }
+    button:enabled:hover {
+      background: #e2ebe5;
+    }
+  </style>
+  <main>
+    <header>
+      <span>DEEPWRITING　 /　 IPAD PRO</span><span>ПЕРСОНАЛИЗАЦИЯ　·　G21</span>
+    </header>
+    <h1>Сколько обучать профиль</h1>
+    <p>
+      Сравнение одного и того же слова до и после обучения. Меняются
+      индивидуальные параметры стиля и внимания. Основная сеть, текст и
+      начальный шум остаются одинаковыми. Для контроля второй раз запускаем G20
+      с другим шумом.
+    </p>
+    <div class="bar">
+      <select id="mode" aria-label="Группа">
+        <option value="test">Контрольные авторы</option>
+        <option value="dev">Подбор параметров</option></select
+      ><select id="stage" aria-label="Вариант"></select
+      ><span id="summary"></span>
+    </div>
+    <div class="cards" id="cards"></div>
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Вариант</th>
+            <th>Обучение, с</th>
+            <th>Контур ↓</th>
+            <th>Повороты ↓</th>
+            <th>Общая ошибка ↓</th>
+            <th>Отрывы ↓</th>
+            <th>Точно ↑</th>
+          </tr>
+        </thead>
+        <tbody id="metrics"></tbody>
+      </table>
+    </div>
+    <p class="hint" id="hint"></p>
+    <details>
+      <summary>Как читать результаты</summary>
+      <p>
+        Общая ошибка — среднее по авторам геометрическое среднее двух ошибок,
+        контура и поворотов. В таблице и на карточках каждый автор имеет равный
+        вес. В галерее показаны отдельные слова. Время замерено для одного
+        профиля на RTX 4080 SUPER с момента подготовки исходных записей при уже
+        загруженной сети. Время генерации не входит в таблицу. Для G20 указан
+        ноль дополнительных шагов. Процент рядом с 1 536 означает долю изменения
+        параметров, сохранённую после обучения. Повтор G20 позволяет сравнить
+        два способа потратить одинаковое число попыток. Эти слова уже
+        использовались при оценке G20.
+      </p>
+      <p>
+        В режиме с проверкой генератор пишет слово дважды. Обученный вариант
+        может заменить исходный, только если он выдержал обе проверки
+        распознавания и улучшил чтение или стал ближе к профилю по числу отрывов
+        и направлению движения. Встроенный распознаватель сравнивает все
+        символы. Даже лишний знак $ в его ответе считается расхождением.
+        Визуальную читаемость по этому показателю определить нельзя. Зелёная
+        строка показывает выбранный для просмотра вариант.
+      </p>
+    </details>
+    <h2>Сравнение по словам</h2>
+    <div class="bar">
+      <select id="filter" aria-label="Показать">
+        <option value="all">Все слова</option>
+        <option value="better">Ошибка уменьшилась</option>
+        <option value="worse">Ошибка выросла</option>
+        <option value="read">OCR стал совпадать</option>
+        <option value="lost">OCR перестал совпадать</option>
+        <option value="edge">Только $ по краям</option>
+        <option value="review">Проверить буквы</option>
+        <option value="keep">Оставлен прежний вариант</option></select
+      ><select id="author" aria-label="Автор"></select
+      ><span id="total"></span><button id="prev" aria-label="Назад">←</button
+      ><button id="next" aria-label="Далее">→</button>
+    </div>
+    <div class="paper">
+      <div class="grid head">
+        <div>Автор и слово</div>
+        <div>Планшет</div>
+        <div>До обучения</div>
+        <div id="right"></div>
+      </div>
+      <div id="rows"></div>
+    </div>
+    <footer>
+      Локальный отчёт для некоммерческого исследования. Не распространять.
+      <a href="https://ait.ethz.ch/deepwriting">DeepWriting</a> · E. Aksan, F.
+      Pece, O. Hilliges, ETH Zürich.
+    </footer>
+  </main>
+  <script>
+    const escapeWord = (w) =>
+      w
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll('"', "&quot;");
+    const data = __PAYLOAD__,
+      $ = (id) => document.getElementById(id),
+      fmt = (n, d = 4) => n.toFixed(d).replace(".", ","),
+      pct = (n) => fmt(n * 100, 1) + "%",
+      num = (i) => String(i).padStart(3, "0"),
+      stages = ["64", "256", "768", "1536"];
+    const times = { g20: 0 };
+    for (const r of data.solo)
+      if (r.step) times[String(r.step)] = r.seconds + data.solo[0].prompt;
+    for (const k of data.mix) times[k] = times["1536"];
+    times["0"] = 0;
+    const label = (k) => {
+      const a = k.replace("guard", "");
+      const base =
+        a === "g20"
+          ? "G20 · без обучения"
+          : a === "0"
+            ? "Повтор G20"
+            : data.mix.includes(a)
+              ? "1 536 × " + a + "%"
+              : a + " шагов";
+      return base + (k.startsWith("guard") ? " + проверка" : "");
+    };
+    let start = 0,
+      group,
+      keys;
+    function init() {
+      group = data[$("mode").value];
+      keys =
+        $("mode").value === "test"
+          ? [
+              data.step,
+              "guard" + data.step,
+              data.ratio,
+              "guard" + data.ratio,
+              "0",
+              "guard0",
+            ]
+          : [...stages, ...data.mix];
+      $("summary").textContent =
+        group.report.writers + " авт. · " + group.report.words + " слов";
+      $("stage").replaceChildren(...keys.map((k) => new Option(label(k), k)));
+      $("stage").value =
+        $("mode").value === "test" ? "guard" + data.step : data.step;
+      $("author").replaceChildren(
+        new Option("Все авторы", ""),
+        ...Array.from(new Set(group.examples.map((r) => r.id))).map(
+          (i) => new Option("№ " + num(i), i),
+        ),
+      );
+      for (const id of ["edge", "review"])
+        $("filter").querySelector("[value=" + id + "]").hidden =
+          !group.examples[0].ocr.g20;
+      $("filter").value = "all";
+      update();
+    }
+    function update() {
+      const s = $("stage").value,
+        arms = group.report.arms,
+        a = arms.g20.mean,
+        b = arms[s].mean;
+      $("cards").innerHTML = [
+        [fmt(a[9]) + " → " + fmt(b[9]), "Ошибка контура и поворотов ↓"],
+        [fmt(a[0], 2) + " → " + fmt(b[0], 2), "Ошибка числа отрывов ↓"],
+        [pct(a[4]) + " → " + pct(b[4]), "Точное совпадение с OCR ↑"],
+      ]
+        .map(([v, t]) => '<div class="card"><b>' + v + "</b>" + t + "</div>")
+        .join("");
+      $("metrics").innerHTML = ["g20", ...keys]
+        .map((k) => {
+          const r = arms[k].mean;
+          return (
+            '<tr class="' +
+            (k === s ? "best" : "") +
+            '">' +
+            [
+              label(k),
+              fmt(times[k.replace("guard", "")], 1),
+              fmt(r[1]),
+              fmt(r[2]),
+              fmt(r[9]),
+              fmt(r[0], 2),
+              pct(r[4]),
+            ]
+              .map((x) => "<td>" + x + "</td>")
+              .join("") +
+            "</tr>"
+          );
+        })
+        .join("");
+      $("hint").textContent =
+        "Для проверки выбрано " +
+        data.step +
+        " шагов и " +
+        data.ratio +
+        "% от обновления за 1 536 шагов. Изменение общей ошибки относительно G20 для выделенного варианта — " +
+        pct(arms[s].relative) +
+        ". 95% интервал от " +
+        pct(arms[s].ci[0]) +
+        " до " +
+        pct(arms[s].ci[1]) +
+        "." +
+        (s.startsWith("guard")
+          ? " Второй вариант выбран для " +
+            group.examples.filter((r) => r.used[s.slice(5)]).length +
+            " слов."
+          : "");
+      $("right").textContent = label(s);
+      $("filter").querySelector("[value=keep]").disabled =
+        !s.startsWith("guard");
+      if (!s.startsWith("guard") && $("filter").value === "keep")
+        $("filter").value = "all";
+      start = 0;
+      render();
+    }
+    function render() {
+      const s = $("stage").value,
+        stage = s.replace("guard", ""),
+        guard = stage !== s;
+      const filtered = group.examples.filter((r) => {
+        let [a, e] = r.result.g20,
+          [b, f] = r.result[s];
+        return (
+          ($("author").value === "" || +$("author").value === r.id) &&
+          {
+            all: true,
+            better: b < a,
+            worse: b > a,
+            read: f > e,
+            lost: f < e,
+            edge:
+              r.ocr[guard && !r.used[stage] ? "g20" : stage]?.[1] === "edge",
+            review:
+              r.ocr[guard && !r.used[stage] ? "g20" : stage]?.[1] === "review",
+            keep: guard && !r.used[stage],
+          }[$("filter").value]
+        );
+      });
+      $("total").textContent = filtered.length
+        ? start +
+          1 +
+          "–" +
+          Math.min(filtered.length, start + 10) +
+          " из " +
+          filtered.length
+        : "Нет примеров";
+      $("prev").disabled = !start;
+      $("next").disabled = start + 10 >= filtered.length;
+      $("rows").innerHTML = filtered
+        .slice(start, start + 10)
+        .map(
+          (r) =>
+            '<div class="grid"><div class="desc"><small>№ ' +
+            num(r.id) +
+            " · " +
+            r.n +
+            " сл.</small><strong>" +
+            escapeWord(r.w) +
+            "</strong></div>" +
+            ["real", "g20", s]
+              .map((k) => {
+                let src =
+                  k === s ? (guard && !r.used[stage] ? "g20" : stage) : k;
+                return (
+                  '<div class="cell"><img alt="' +
+                  escapeWord(r.w) +
+                  '" src="data:image/png;base64,' +
+                  r.pictures[src] +
+                  '"><span>' +
+                  (k === "real"
+                    ? "Оригинал"
+                    : fmt(r.result[k][0], 3) +
+                      (r.result[k][1]
+                        ? " · OCR совпал"
+                        : r.ocr[src]
+                          ? " · OCR «" + escapeWord(r.ocr[src][0] || "∅") + "»"
+                          : " · OCR расходится")) +
+                  "</span></div>"
+                );
+              })
+              .join("") +
+            "</div>",
+        )
+        .join("");
+    }
+    $("mode").onchange = init;
+    $("stage").onchange = update;
+    $("author").onchange = $("filter").onchange = () => {
+      start = 0;
+      render();
+    };
+    $("prev").onclick = () => {
+      start -= 10;
+      render();
+    };
+    $("next").onclick = () => {
+      start += 10;
+      render();
+    };
+    init();
+  </script>
+</html>

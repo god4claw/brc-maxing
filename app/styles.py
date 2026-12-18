@@ -29,6 +29,9 @@ for studio in ("matvey-studio", "georg-studio", "matvey-studio2", "georg-studio2
     path = (ROOT / "models" if studio == "georg-studio2" else PERSONAL.parent) / (studio + ".pt")
     if path.is_file():
         MODELS[studio] = path
+        if studio.endswith("-studio2"):
+            for version in ("3", "4", "5"):
+                MODELS[studio[:-1] + version] = path
 
 SHAPES = {
     "semb": (1, 256),

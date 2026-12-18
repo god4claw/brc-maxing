@@ -1,0 +1,650 @@
+<!doctype html>
+<html lang="ru">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  />
+  <title>G22 · Сравнение почерка</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      color: #142f37;
+      background: #f6f5f0;
+      font:
+        15px/1.45 system-ui,
+        sans-serif;
+    }
+    main {
+      width: min(1360px, 96%);
+      margin: 0 auto;
+      padding: 32px 16px;
+    }
+    header,
+    .bar,
+    .nav {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    header {
+      justify-content: space-between;
+      font: 600 12px monospace;
+      letter-spacing: 1.6px;
+      color: #206758;
+      border-bottom: 1px solid #d6ddd8;
+      padding-bottom: 15px;
+    }
+    h1 {
+      font-size: clamp(29px, 4vw, 48px);
+      letter-spacing: -0.05em;
+      line-height: 1.1;
+      margin: 24px 0 12px;
+    }
+    p {
+      max-width: 920px;
+      margin: 9px 0;
+      color: #425b60;
+    }
+    button,
+    select,
+    input {
+      font: inherit;
+      color: inherit;
+      background: #fff;
+      border: 1px solid #c8d3cd;
+      border-radius: 9px;
+      padding: 8px 11px;
+      max-width: 100%;
+    }
+    button,
+    select,
+    summary,
+    label {
+      cursor: pointer;
+    }
+    button:disabled {
+      opacity: 0.42;
+    }
+    button:hover:enabled,
+    select:hover {
+      border-color: #277767;
+    }
+    #cards {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin: 20px 0 10px;
+    }
+    #cards div {
+      background: #e5eee9;
+      border-radius: 12px;
+      padding: 15px;
+      color: #175e51;
+      font-size: 14px;
+    }
+    #cards b {
+      display: block;
+      font-size: 26px;
+      letter-spacing: -0.04em;
+    }
+    summary {
+      font-weight: 600;
+      color: #1b6459;
+    }
+    details {
+      margin: 14px 0 24px;
+    }
+    #word {
+      width: 140px;
+    }
+    #group {
+      font-weight: 650;
+    }
+    .bar {
+      margin: 10px 0;
+      font-size: 14px;
+      gap: 8px;
+    }
+    .nav {
+      margin-left: auto;
+      gap: 8px;
+    }
+    .nav button {
+      padding: 7px 14px;
+    }
+    #list {
+      border-radius: 14px;
+      background: white;
+      overflow: hidden;
+      border: 1px solid #d8ded8;
+    }
+    .row {
+      display: grid;
+      grid-template-columns: 15% 28% 28% 29%;
+      border-bottom: 1px solid #e6e9e6;
+      align-items: center;
+      min-height: 110px;
+      text-align: center;
+    }
+    .row:last-child {
+      border: 0;
+    }
+    .row .desc {
+      text-align: left;
+      padding: 10px 0 10px 16px;
+      overflow-wrap: anywhere;
+    }
+    .desc b,
+    .desc small {
+      display: block;
+    }
+    .desc small {
+      color: #5d7274;
+    }
+    .desc b {
+      font-size: 18px;
+    }
+    .row .cell {
+      padding: 6px;
+      min-width: 0;
+    }
+    svg {
+      width: 100%;
+      display: block;
+      cursor: zoom-in;
+    }
+    small {
+      font-size: 12px;
+    }
+    .cell small {
+      color: #60787a;
+    }
+    .good {
+      color: #187259;
+    }
+    .bad {
+      color: #a1472d;
+    }
+    .cell:last-child {
+      background: #f3faf6;
+    }
+    .head {
+      background: #dce9e3;
+      min-height: 40px;
+      font-size: 14px;
+      font-weight: 650;
+    }
+    #foot {
+      margin-top: 24px;
+      color: #52686a;
+    }
+    dialog {
+      border: none;
+      border-radius: 14px;
+      padding: 16px;
+      width: min(96vw, 860px);
+      text-align: center;
+      color: inherit;
+    }
+    dialog::backdrop {
+      background: #102927a6;
+    }
+    dialog svg {
+      cursor: auto;
+      max-height: 24vh;
+    }
+    dialog button {
+      float: right;
+    }
+    #progress {
+      width: min(96%, 460px);
+      accent-color: #16695c;
+      vertical-align: middle;
+    }
+    dialog h3 {
+      margin: 4px;
+    }
+    #notes {
+      max-width: 970px;
+    }
+    #hint {
+      font-size: 13px;
+    }
+    .cell svg:focus-visible {
+      outline: 2px solid teal;
+    }
+    a {
+      color: inherit;
+    }
+    @media (max-width: 820px) {
+      main {
+        padding: 14px 6px;
+      }
+      #cards {
+        grid-template-columns: repeat(2, 1fr);
+      }
+      #cards div {
+        padding: 10px;
+      }
+      #cards b {
+        font-size: 21px;
+      }
+      .row {
+        grid-template-columns: repeat(3, 1fr);
+        min-height: 0;
+      }
+      .desc {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+        align-items: center;
+        grid-column: 1/-1;
+      }
+      .row .desc {
+        padding: 6px 10px;
+      }
+      .head .desc {
+        display: none;
+      }
+      .head {
+        padding: 10px 0;
+        font-size: 12px;
+      }
+      .cell small {
+        font-size: 10px;
+      }
+      .bar {
+        font-size: 13px;
+      }
+      .nav {
+        margin: 0;
+      }
+      .row .cell {
+        padding: 3px;
+      }
+      .desc b {
+        font-size: 16px;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <span>DEEPWRITING　/　IPAD</span><span>ДВИЖЕНИЕ ПЕРА　·　G22</span>
+    </header>
+    <h1>Как меняется почерк</h1>
+    <p>
+      Слева запись с планшета, в центре прежняя версия, справа новая. Нажми на
+      слово, чтобы увеличить все три образца. Оранжевые точки отмечают последние
+      точки штрихов перед отрывом пера.
+    </p>
+    <div class="bar">
+      <select id="group" aria-label="Выборка">
+        <option value="test">Контроль · 378 слов</option>
+        <option value="extra">Новые · 72 слова</option>
+        <option value="dev">Подбор · 87 слов</option></select
+      ><span id="summary"></span>
+    </div>
+    <div id="cards"></div>
+    <p id="hint"></p>
+    <details>
+      <summary>Что заметно в буквах и как читать цифры</summary>
+      <div id="notes">
+        <p>
+          У автора 36 в required наклон стал ближе к образцу, но остались
+          разрывы. У автора 57 в run оригинал угловатее. В слове supply у автора
+          85 по-прежнему трудно различить две p. У автора 83 во flung новая
+          версия дальше от оригинала по общей метрике.
+        </p>
+        <p>
+          Показатели наверху сравнивают G22 с G20 по всей выбранной группе,
+          каждый автор имеет равный вес. Ошибка формы объединяет расстояние
+          между контурами и различия в направлениях пера. Отдельно измеряем
+          наклон нисходящих штрихов, величину поворотов и мелкие отклонения с
+          переменой направления. Все отклонения считаются внутри штрихов. Чем
+          меньше ошибка, тем лучше. Фильтры меняют только примеры.
+        </p>
+        <p>
+          G21 использует две попытки генерации с проверкой. G22 меняет пропорции
+          и наклон выбранного слова. G22б дополнительно сглаживает мелкие
+          колебания. G22в применяет коррекцию G22 к результату G21.
+          Оба варианта проверены после основного опыта. Для новых слов G21 и G22в не запускались. В режиме «Общий
+          профиль» выключена только новая персональная поправка. Исходная
+          генерация G20 остаётся персональной.
+        </p>
+        <p>
+          В некоторых записях может быть перепутана подпись. Их можно открыть
+          отдельно. В основной статистике они сохранены. Отображается геометрия
+          траектории, без восстановления нажима. Изменение метрики не равно
+          проценту визуального сходства.
+        </p>
+      </div>
+    </details>
+    <div class="bar">
+      <select id="prevModel" aria-label="Версия для сравнения"></select
+      ><select id="nextModel" aria-label="Новая версия">
+        <option value="full">G22</option>
+        <option value="steady">G22б · сглаживание</option>
+        <option value="hybrid">G22в · с G21</option>
+      </select>
+      <label><input type="checkbox" id="dots" /> Отрывы пера</label
+      ><label><input type="checkbox" id="overlay" /> Наложить оригинал</label>
+    </div>
+    <div class="bar">
+      <select id="filter" aria-label="Фильтр">
+        <option value="all">Все примеры</option>
+        <option value="review">Разбор штрихов</option>
+        <option value="good">Стало ближе</option>
+        <option value="bad">Стало дальше</option>
+        <option value="same">Без изменений</option>
+        <option value="lifts">Разное число отрывов</option>
+        <option value="flag">Проверить подпись</option>
+      </select>
+      <select id="author" aria-label="Автор"></select
+      ><input
+        id="word"
+        type="search"
+        aria-label="Поиск по слову"
+        placeholder="Поиск слова"
+      /><span class="nav"
+        ><span id="total"></span><button id="prev" aria-label="Назад">←</button
+        ><button id="next" aria-label="Вперёд">→</button></span
+      >
+    </div>
+    <div id="list">
+      <div class="row head">
+        <div class="desc">Слово</div>
+        <div>Планшет</div>
+        <div id="old"></div>
+        <div id="new"></div>
+      </div>
+      <div id="rows"></div>
+    </div>
+    <p id="foot">
+      Локальное некоммерческое исследование ·
+      <a href="https://ait.ethz.ch/deepwriting">DeepWriting</a> · E. Aksan, F.
+      Pece, O. Hilliges · ETH Zürich
+    </p>
+    <dialog id="zoom">
+      <button id="close">Закрыть</button>
+      <h3 id="title"></h3>
+      <label>Порядок точек <input id="progress" type="range" min="0" max="100" value="100" />
+        <output for="progress" id="amount">100%</output></label>
+      <div><small>Доля записанных точек в каждом образце. Скорость пера не восстановлена.</small></div>
+      <p id="comment"></p>
+      <div id="detail"></div>
+    </dialog>
+  </main>
+  <script>
+    const data = __REPORT__,
+      $ = (id) => document.getElementById(id),
+      nf = (n) => n.toFixed(2).replace(".", ","),
+      pct = (n) => (n > 0 ? "+" : "") + nf(n * 100) + "%",
+      continuity = data.version === "G23",
+      titles = {
+        selected: "G23",
+        polish: "G23б",
+        real: "Планшет",
+        g20: "G20",
+        g21: "G21",
+        full: "G22",
+        steady: "G22б",
+        hybrid: "G22в",
+        global_only: "Общий профиль",
+      };
+    let group,
+      offset = 0,
+      view,
+      keys;
+    const review = continuity ? {
+      "36.8": "У required стало шесть отрывов вместо восьми, как у автора. Сравни высоту петли q и промежуток после неё.",
+      "56.8": "В chains новая c переходит в h. Петля h у автора по-прежнему выше.",
+      "38.9": "В delicate на один отрыв меньше. Проследи переходы в конце слова.",
+      "32.8": "В small выровнялись последние две l. Сравни соотношение высот s и m.",
+      "74.4": "В sense очертания стали ближе по метрике, но G23 разорвала связное слово. Сравни отрывы пера.",
+      "92.4": "В down начальная d стала прямее. У автора она заметно наклонена вправо.",
+      "85.11": "В supply обе версии оставили одну различимую нижнюю петлю вместо двух."
+    } : {
+      "36.8": "У required изменился наклон, но внутри слова остались лишние отрывы. Сравни положение q и последней d.",
+      "43.9": "В handed у G22в лучше соединены n и d. Первая h всё ещё прямее, чем в оригинале.",
+      "48.10": "Выбери G22в. Посмотри, как изменились наклон петли d и расстояние до r.",
+      "57.7": "В run верх r у автора почти прямоугольный. В генерации вместо угла плавная дуга.",
+      "85.11": "У supply сравни два нижних выноса p. В генерации они читаются как один.",
+      "42.4": "В trench замена первой t в G22в добавила пересечение. Общая ошибка формы выросла.",
+      "74.4": "В sense у G22в появилась связка внутри слова, но первый изгиб s стал длиннее."
+    };
+    if (continuity) {
+      document.title = "G23 · Связки и повороты";
+      document.querySelector("header span:last-child").textContent = "ДВИЖЕНИЕ ПЕРА　·　G23";
+      document.querySelector("h1").textContent = "Связки и повороты";
+      $("group").options[1].textContent = "Дополнительно · 72 слова";
+      $("notes").innerHTML = `
+        <p>В G23 модель выбирает написание по направлениям штрихов и расположению букв. Она может соединить до двух коротких разрывов плавной кривой. У G23б добавлено локальное сглаживание. Этот вариант проверили после основной оценки.</p>
+        <p>Выбери «Разбор штрихов» и нажми на слово. У required пропали два разрыва. У sense контур стал ближе по метрике, но слово потеряло связность.</p>
+        <p>Карточки относятся ко всей выборке и выбранной паре версий. У каждого автора равный вес. Ошибка формы объединяет расстояния между контурами и различия направлений пера. Отдельно оцениваем число отрывов, резкие повороты и мелкие отклонения с переменой направления. Отрицательные значения означают уменьшение ошибки. Проценты не измеряют визуальное сходство напрямую.</p>
+        <p>Прежние примеры уже изучались. Дополнительные слова взяты из тех же документов, что и основной контроль. Сомнительные подписи оставлены в статистике.</p>`;
+      $("filter").add(new Option("Добавлены связки", "linked"), 2);
+      $("filter").add(new Option("Только изменения", "changed"), 3);
+      $("dots").checked = true;
+    }
+    function summary(stats, caption) {
+      $("summary").textContent =
+        group.writers +
+        " авт. · у " +
+        stats.better +
+        " ошибка формы уменьшилась";
+      const cards = continuity ? [
+        [13, "Ошибка формы"], [0, "Ошибка числа отрывов"],
+        [10, "Ошибка поворотов"], [11, "Ошибка мелких колебаний"]
+      ] : [
+        [13, "Ошибка формы"],
+        [9, "Ошибка наклона"],
+        [10, "Ошибка поворотов"],
+        [12, "Ошибка пропорций по высоте"],
+      ];
+      $("cards").innerHTML = cards.map(
+          ([i, title]) =>
+            "<div><b>" + pct(stats.relative[i]) + "</b>" + title + "</div>",
+        )
+        .join("");
+      $("hint").textContent =
+        caption + " · 95% интервал изменения ошибки формы от " +
+        pct(stats.ci[13][0]) +
+        " до " +
+        pct(stats.ci[13][1]) +
+        ". Данные сгруппированы по авторам.";
+    }
+    function init() {
+      group = data[$("group").value];
+      $("filter").querySelector('[value="review"]').disabled = $("group").value !== "test";
+      if (continuity) {
+        $("prevModel").replaceChildren(new Option("G22в","hybrid"), new Option("G23","selected"));
+        $("nextModel").replaceChildren(new Option("G23","selected"), new Option("G23б · сглаживание","polish"));
+      } else {
+      summary(group.stats, "G22 к G20");
+      $("prevModel").replaceChildren(
+        ...[
+          "g20",
+          $("group").value === "extra" ? "global_only" : "g21",
+          "full",
+        ].map((k) => new Option(titles[k], k)),
+      );
+      $("nextModel").querySelector('[value="hybrid"]').disabled = $("group").value === "extra";
+      $("nextModel").value = "full";
+      }
+      $("author").replaceChildren(
+        new Option("Все авторы", ""),
+        ...Array.from(new Set(group.rows.map((r) => r.id))).map(
+          (i) => new Option("Автор " + i, i),
+        ),
+      );
+      $("word").value = "";
+      $("filter").value = "all";
+      refresh();
+    }
+    function svg(r, k, zoom = false) {
+      const strokes = r.paths[k];
+      const size = strokes.reduce((n, pts) => n + pts.length, 0);
+      let left = zoom ? Math.round(size * $("progress").valueAsNumber / 100) : size;
+      const ends = [];
+      const visible = [];
+      for (const pts of strokes) {
+        if (left <= 0) break;
+        visible.push(pts.slice(0, left));
+        left -= pts.length;
+        if (left >= 0 && pts !== strokes.at(-1)) ends.push(pts);
+      }
+      const draw = (s, c) =>
+        '<path fill="none" stroke="' +
+        c +
+        '" stroke-linecap="round" stroke-linejoin="round" stroke-width="4" d="' +
+        s
+          .map(
+            (pts) => "M" + pts.join(" L") + (pts.length === 1 ? "l.1 0" : ""),
+          )
+          .join(" ") +
+        '"/>';
+      return (
+        "<svg " +
+        (zoom
+          ? ""
+          : 'tabindex="0" role="button" aria-label="Увеличить ' +
+            r.word +
+            '"') +
+        ' viewBox="0 0 672 208">' +
+        ($("overlay").checked && k !== "real"
+          ? draw(r.paths.real, "#c6d9d3")
+          : "") +
+        (visible.length ? draw(visible, "#172629") : "") +
+        ($("dots").checked
+          ? ends
+              .map(
+                (pts) =>
+                  '<circle r="6" fill="#d86326" cx="' +
+                  pts.at(-1)[0] +
+                  '" cy="' +
+                  pts.at(-1)[1] +
+                  '"/>',
+              )
+              .join("")
+          : "") +
+        "</svg>"
+      );
+    }
+    function diff(r) {
+      return r.values[keys[2]][0] / r.values[keys[1]][0] - 1;
+    }
+    function refresh(e) {
+      if ($("prevModel").value === $("nextModel").value) {
+        if (e?.target === $("nextModel")) $("prevModel").selectedIndex = 0;
+        else $("nextModel").selectedIndex = 1;
+      }
+      keys = ["real", $("prevModel").value, $("nextModel").value];
+      if (continuity) {
+        const stats = keys[1] === "selected" ? group.delta : keys[2] === "polish" ? group.polish : group.stats;
+        summary(stats, titles[keys[2]] + " к " + titles[keys[1]]);
+      }
+      $("old").textContent = titles[keys[1]];
+      $("new").textContent = titles[keys[2]];
+      view = group.rows.filter(
+        (r) =>
+          ($("author").value === "" || r.id === +$("author").value) &&
+          r.word.includes($("word").value.toLowerCase().trim()) &&
+          {
+            all: true,
+            review: !!review[r.id + "." + r.j],
+            good: diff(r) < 0,
+            bad: diff(r) > 0,
+            same: diff(r) === 0,
+            lifts: r.paths.real.length !== r.paths[keys[2]].length,
+            flag: r.flag,
+            linked: r.linked,
+            changed: diff(r) !== 0,
+          }[$("filter").value],
+      );
+      offset = 0;
+      render();
+    }
+    function render() {
+      $("prev").disabled = !offset;
+      $("next").disabled = offset + 10 >= view.length;
+      $("total").textContent = view.length
+        ? offset +
+          1 +
+          "–" +
+          Math.min(offset + 10, view.length) +
+          " из " +
+          view.length
+        : "Нет примеров";
+      $("rows").innerHTML = view
+        .slice(offset, offset + 10)
+        .map(
+          (r, i) =>
+            '<div class="row" data-i="' +
+            i +
+            '"><div class="desc"><small>№ ' +
+            r.id +
+            " · " +
+            r.n +
+            " сл.</small><b>" +
+            r.word +
+            '</b><span class="' +
+            (diff(r) > 0 ? "bad" : "good") +
+            '">' +
+            pct(diff(r)) +
+            "</span>" +
+            (r.flag ? "<small>Проверить подпись</small>" : "") +
+            "</div>" +
+            keys
+              .map(
+                (k) =>
+                  '<div class="cell">' +
+                  svg(r, k) +
+                  "<small>Отрывы · " +
+                  (r.paths[k].length - 1) +
+                  "</small></div>",
+              )
+              .join("") +
+            "</div>",
+        )
+        .join("");
+    }
+    function show(e) {
+      if (!e.target.closest("svg")) return;
+      const r = view[offset + Number(e.target.closest(".row").dataset.i)];
+      $("title").textContent = r.word + " · автор " + r.id;
+      $("comment").textContent = $("group").value === "test" ? review[r.id + "." + r.j] || "" : "";
+      $("progress").value = "100";
+      $("progress").oninput = () => {
+        $("amount").textContent = $("progress").value + "%";
+        $("detail").innerHTML = keys
+        .map((k) => "<b>" + titles[k] + "</b>" + svg(r, k, true))
+        .join("");
+      };
+      $("progress").oninput();
+      $("zoom").showModal();
+    }
+    $("rows").onclick = show;
+    $("rows").onkeydown = (e) => {
+      if (e.key === "Enter") show(e);
+    };
+    $("close").onclick = () => $("zoom").close();
+    $("group").onchange = init;
+    for (const id of ["filter", "author", "nextModel", "prevModel"])
+      $(id).onchange = refresh;
+    $("word").oninput = refresh;
+    $("dots").onchange = $("overlay").onchange = render;
+    $("prev").onclick = () => {
+      offset -= 10;
+      render();
+    };
+    $("next").onclick = () => {
+      offset += 10;
+      render();
+    };
+    init();
+  </script>
+</html>

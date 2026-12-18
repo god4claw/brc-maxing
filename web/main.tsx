@@ -36,7 +36,7 @@ import "@fontsource-variable/manrope";
 import "@fontsource/caveat/cyrillic-500.css";
 import "./style.css";
 
-type NamedStyle = LocalWriter["id"] | "georg" | "matvey" | "matvey-word" | "matvey-flow" | "matvey-motion" | "matvey-pairs" | "matvey-studio" | "georg-studio" | "georg-studio2" | "matvey-studio2";
+type NamedStyle = LocalWriter["id"] | "georg" | "matvey" | "matvey-word" | "matvey-flow" | "matvey-motion" | "matvey-pairs" | "matvey-studio" | "georg-studio" | "georg-studio2" | "matvey-studio2" | "matvey-studio3" | "georg-studio3" | "georg-studio4" | "matvey-studio4" | "georg-studio5" | "matvey-studio5";
 type Sample = { id: string; task: string };
 type Info = {
   device: "cpu" | "cuda" | "mps";
@@ -1614,7 +1614,19 @@ function App() {
                         {named === name ? <Check /> : <PenLine />}
                       </button>
                       <p>
-                        {name === "georg-studio2"
+                        {name === "georg-studio5"
+                          ? "Георгий · буквы с учётом соседей, варианты П, я, x, y, d и рукописные корни."
+                          : name === "matvey-studio5"
+                          ? "Матвей · связки и окончания слов, корни с загибом, дробные черты и ритм строки."
+                          : name === "georg-studio4"
+                          ? "Георгий · меняются петли и стойки букв, форма скобок, знаки деления и интервалы на клетке."
+                          : name === "matvey-studio4"
+                          ? "Матвей · плавные изменения внутри связок, варианты цифр и математических знаков."
+                          : name === "georg-studio3"
+                          ? "Георгий · тетрадная строка, степени, индексы и пределы интегралов. Выбери клетку для настройки строки."
+                          : name === "matvey-studio3"
+                          ? "Матвей · плавная линия текста на клетке, степени и индексы с учётом соседних знаков."
+                          : name === "georg-studio2"
                           ? "Георгий · тетрадная нумерация, варианты букв и математических знаков. Для настройки слов выбери клетку."
                           : name === "matvey-studio2"
                           ? "Матвей · плавная коррекция штрихов и вариативные знаки. На клетке сохраняется толщина пера."

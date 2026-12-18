@@ -118,7 +118,7 @@ def bend(piece, level, rng):
     return result
 
 
-def compose(style, word, seed, shifts, gaps, cadence=None):
+def compose(style, word, seed, shifts, gaps, cadence=None, word_motion=None):
     rng = np.random.default_rng(seed)
     paths = []
     end = level = 0.0
@@ -147,6 +147,8 @@ def compose(style, word, seed, shifts, gaps, cadence=None):
         )
         if fields is not None:
             letter = fields.apply(letter, word[i : i + n], shape_rng)
+        if word_motion is not None:
+            letter = word_motion.letter(letter, i, word[i : i + n])
         points = np.vstack(letter)
         gap = rng.uniform(0.012, 0.077)
         if gaps is not None and i:
@@ -249,14 +251,17 @@ def compose(style, word, seed, shifts, gaps, cadence=None):
     return paths, joins
 
 
-def render(style, text, seed, attempts, *, history=None):
+def render(style, text, seed, attempts, *, history=None, word_motion=None):
     """Keep punctuation and hyphenated words on the same constrained path."""
     runs = re.findall(r"[А-Яа-яЁё]+|\s+|[^А-Яа-яЁё\s]+", text)
     paths = []
     level = 0.0
     score = 0.0
     count = 0
+    start = 0
     for index, run in enumerate(runs):
+        segment = word_motion.segment(start, start + len(run)) if word_motion else None
+        start += len(run)
         if run.isspace():
             level += style.spacing * len(run)
             continue
@@ -296,6 +301,7 @@ def render(style, text, seed, attempts, *, history=None):
                         shifts,
                         gaps,
                         cadence,
+                        word_motion=segment,
                     )
                     noise = script.evaluate(candidate, run)
                     if best is None or noise < best[0]:
@@ -353,7 +359,7 @@ def render(style, text, seed, attempts, *, history=None):
             severity, block, joins = best
         else:
             result = script.render(
-                style.script, run, style.spacing, key, max(1, attempts)
+                style.script, run, style.spacing, key, max(1, attempts), motion=segment
             )
             if result is None:
                 return None

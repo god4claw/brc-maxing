@@ -1,0 +1,8 @@
+$\sqrt{x}\quad\sqrt{y}\quad\sqrt{x^2+y^2}\quad\sqrt{R^2-r^2}$
+$r=\sqrt{x_1^2+\ldots+x_n^2}$
+$\sqrt[3]{x^2}\quad\sqrt{\frac{1+x}{1-x}}\quad\sqrt{1+\sqrt{x}}$
+$\int_0^R\sqrt{R^2-r^2}\,dr=\frac{\pi R^2}{4}$
+$0\le r\le R,\quad -\sqrt{R^2-r^2}\le z\le\sqrt{R^2-r^2}$
+$x>0,\quad x<y,\quad y\ge x,\quad x\ne 0$
+$(x+y)^2=x^2+2xy+y^2$
+$12:3=4,\quad 12\div3=4,\quad 12/3=4$

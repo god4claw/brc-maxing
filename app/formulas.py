@@ -61,6 +61,39 @@ def _node():
     )
 
 
+# Extend only the child traversal in the pinned Scrawler SVG reader. Keep
+# upstream geometry (including TEXT, radicals and rule boxes) byte-compatible.
+# The indices below are SVG paint order, which differs from MathML order.
+_WALK = "for(const ch of adaptor.childNodes(node)) walk(ch,M2,out,mm);"
+_GROUPS = """
+  const type = adaptor.getAttribute(node, 'data-mml-node');
+  const roles = {
+    msup: ['base','up'], msub: ['base','down'],
+    msubsup: ['base','up','down'], munderover: ['base','down','up'],
+    munder: ['base','down'], mover: ['base','up']
+  }[type];
+  const children = adaptor.childNodes(node);
+  const start = out.length;
+  for (const [i, child] of children.entries()) {
+    const first = out.length;
+    walk(child,M2,out,mm);
+    if (roles && roles.length === children.length) {
+      for (let j = first; j < out.length; j++) {
+        (out[j].groups ??= []).push([start, type, roles[i]]);
+      }
+    }
+  }
+"""
+
+
+def _layout_command():
+    # Only the installed reader is code. User input stays on stdin.
+    source = (MATH / "layout.mjs").read_text(encoding="utf-8")
+    if source.count(_WALK) != 1:
+        return [_node(), "layout.mjs"]
+    return [_node(), "--input-type=module", "-e", source.replace(_WALK, _GROUPS)]
+
+
 def _batch(expressions):
     if not (MATH / "layout.mjs").is_file():
         raise ValueError(
@@ -71,7 +104,7 @@ def _batch(expressions):
     )
     try:
         job = subprocess.run(
-            [_node(), "layout.mjs"],
+            _layout_command(),
             input=payload,
             cwd=MATH,
             capture_output=True,
@@ -169,7 +202,12 @@ class CheckedLayout:
         if key not in boxes:
             boxes.update(prepare([(1, tex)]))
         glyphs = copy.deepcopy(boxes[key])
-        glyphs, extra = self._own_marks(_fix_limits(glyphs), rng)
+        placement = getattr(self, "placement", None)
+        if placement is None:
+            _fix_limits(glyphs)
+        else:
+            placement.apply(glyphs)
+        glyphs, extra = self._own_marks(glyphs, rng)
         paths, missing = self._compose_layout(glyphs, rng)
         paths += extra
         if not paths:

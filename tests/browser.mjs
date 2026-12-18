@@ -87,6 +87,15 @@ try {
   await button("georg-studio2").click();
   await button("georg-studio2").waitFor();
   await currentStyle.click();
+  await button("georg-studio3").click();
+  await button("georg-studio3").waitFor();
+  await currentStyle.click();
+  await button("georg-studio4").click();
+  await button("georg-studio4").waitFor();
+  await currentStyle.click();
+  await button("georg-studio5").click();
+  await button("georg-studio5").waitFor();
+  await currentStyle.click();
   await button("georg").click();
   assert.equal(await page.getByLabel("Вариантов на фразу").inputValue(), "6");
   assert.equal(
